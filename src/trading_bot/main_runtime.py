@@ -15,7 +15,7 @@ from trading_bot.trading.portfolio_reconciliation_reporter import (
 from trading_bot.trading.three_green_pyramid_sell_strategy import (
     ThreeGreenPyramidSellStrategy,
 )
-from trading_bot.runtime.app import TradingApp
+from trading_bot.runtime.app import RuntimeApp
 from trading_bot.trading.trading_execution_service import TradingExecutionService
 from trading_bot.trading.trading_session import TradingSession
 
@@ -53,7 +53,7 @@ async def main() -> None:
                                          reconciliation_reporter=reconciliation_reporter,
         )
 
-        app = TradingApp(
+        app = RuntimeApp(
             market_data_source=market_data_source,
             trading_session=trading_session,
         )
