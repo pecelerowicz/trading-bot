@@ -1,55 +1,21 @@
 import os
-from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 
 from dotenv import load_dotenv
 
-
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-
-
-@dataclass(frozen=True)
-class InstrumentConfig:
-    symbol: str
-    base_asset: str
-    quote_asset: str
-    interval: str
-
-
-@dataclass(frozen=True)
-class LiveSourceConfig:
-    exchange: str
-    environment: str
-    mapper: str
+from trading_bot.config.models import (
+    ExchangeExecutorConfig,
+    HistoricalDataConfig,
+    InstrumentConfig,
+    LiveSourceConfig,
+    PaperExecutorConfig,
+    ReplaySourceConfig,
+    RuntimeConfig,
+)
 
 
-@dataclass(frozen=True)
-class ReplaySourceConfig:
-    file_path: str
-    mapper: str
-    initial_date: str
-    final_date: str
-    delay_seconds: float = 0.0
-
-
-@dataclass(frozen=True)
-class PaperExecutorConfig:
-    initial_base_balance: Decimal
-    initial_quote_balance: Decimal
-
-
-@dataclass(frozen=True)
-class ExchangeExecutorConfig:
-    exchange: str
-    environment: str
-
-
-@dataclass(frozen=True)
-class RuntimeConfig:
-    instrument: InstrumentConfig
-    source_config: LiveSourceConfig | ReplaySourceConfig
-    executor_config: PaperExecutorConfig | ExchangeExecutorConfig
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 
 def load_runtime_config() -> RuntimeConfig:
@@ -115,7 +81,7 @@ def _load_live_source_config() -> LiveSourceConfig:
 
 
 def _load_replay_source_config() -> ReplaySourceConfig:
-    return ReplaySourceConfig(
+    historical_data = HistoricalDataConfig(
         file_path=_project_path(
             _get_required_env_var("REPLAY_FILE_PATH")
         ),
@@ -126,6 +92,10 @@ def _load_replay_source_config() -> ReplaySourceConfig:
         final_date=_get_required_env_var(
             "REPLAY_FINAL_DATE"
         ),
+    )
+
+    return ReplaySourceConfig(
+        historical_data=historical_data,
         delay_seconds=float(
             os.getenv("REPLAY_DELAY_SECONDS") or "0"
         ),

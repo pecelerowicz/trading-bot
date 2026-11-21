@@ -2,7 +2,7 @@ from trading_bot.ports.market_data_source import MarketDataSource
 from trading_bot.trading.trading_session import TradingSession
 
 
-class TradingApp:
+class RuntimeApp:
     def __init__(
         self,
         market_data_source: MarketDataSource,

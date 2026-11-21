@@ -5,7 +5,8 @@ from trading_bot.composition import (
     build_live_market_data_source,
     build_replay_market_data_source,
 )
-from trading_bot.config import LiveSourceConfig, load_runtime_config
+from trading_bot.config.models import LiveSourceConfig
+from trading_bot.config.runtime import load_runtime_config
 from trading_bot.models.instrument import Instrument
 from trading_bot.trading.debug_logger import TradingDebugLogger
 from trading_bot.trading.portfolio_reconciliation_reporter import (
@@ -14,7 +15,7 @@ from trading_bot.trading.portfolio_reconciliation_reporter import (
 from trading_bot.trading.three_green_pyramid_sell_strategy import (
     ThreeGreenPyramidSellStrategy,
 )
-from trading_bot.trading.trading_app import TradingApp
+from trading_bot.runtime.app import RuntimeApp
 from trading_bot.trading.trading_execution_service import TradingExecutionService
 from trading_bot.trading.trading_session import TradingSession
 
@@ -52,7 +53,7 @@ async def main() -> None:
                                          reconciliation_reporter=reconciliation_reporter,
         )
 
-        app = TradingApp(
+        app = RuntimeApp(
             market_data_source=market_data_source,
             trading_session=trading_session,
         )
