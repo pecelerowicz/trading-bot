@@ -1,5 +1,6 @@
 import asyncio
 
+from trading_bot.backtest.analysis import analyze_backtest
 from trading_bot.backtest.app import BacktestApp
 from trading_bot.composition import (
     build_executor,
@@ -59,7 +60,10 @@ async def main() -> None:
         trading_session=trading_session,
     )
 
-    await app.run()
+    kline_records = await app.run()
+
+    result = analyze_backtest(kline_records)
+    result.print_summary()
 
 
 if __name__ == "__main__":
