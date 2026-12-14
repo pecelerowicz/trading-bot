@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
+from trading_bot.models.order import Order
 from trading_bot.models.order_state import OrderStateSnapshot
 from trading_bot.models.step_record import KlineRecord
 from trading_bot.trading.signal import SignalType
@@ -222,34 +223,41 @@ def _calculate_campaign_result(
     number: int,
     records: list[KlineRecord],
 ) -> CampaignResult:
-    orders = {}
+    orders_by_id: dict[str, Order] = {}
 
     for record in records:
         for order in record.order_state_snapshot.orders:
-            orders[order.order_id] = order
+            orders_by_id[order.order_id] = order
 
         for cancellation in record.execution.cancellations:
-            if cancellation.order is not None:
-                orders[cancellation.order.order_id] = cancellation.order
+            order = cancellation.order
+            if order is not None:
+                orders_by_id[order.order_id] = order
 
         for placement in record.execution.placements:
-            if placement.order is not None:
-                orders[placement.order.order_id] = placement.order
+            order = placement.order
+            if order is not None:
+                orders_by_id[order.order_id] = order
+
+    campaign_orders: list[Order] = []
+
+    for order_id in orders_by_id:
+        campaign_orders.append(orders_by_id[order_id])
 
     summary = OrderStateSnapshot(
-        orders=tuple(orders.values()),
+        orders=tuple(campaign_orders),
     ).fill_summary()
 
-    if summary.net_base_delta != Decimal("0"):
-        raise InvalidBacktestError(
-            f"Campaign #{number} ended with non-zero base delta: "
-            f"{summary.net_base_delta}"
-        )
+    closing_price = records[-1].kline.close
+    pnl = (
+        summary.net_quote_delta
+        + summary.net_base_delta * closing_price
+    )
 
     return CampaignResult(
         number=number,
         opened_at=records[0].kline.open_time,
         closed_at=records[-1].kline.open_time,
-        pnl=summary.net_quote_delta,
+        pnl=pnl,
         sold_notional=summary.received_quote,
     )
