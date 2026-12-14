@@ -46,12 +46,16 @@ class ThreeGreenPyramidSellStrategy:
                 order_requests: list[OrderRequest] = []
 
                 if quantity_to_buy_back > Decimal("0"):
-                    required_quote = quantity_to_buy_back * kline.close
+                    max_quote = account_snapshot.get_balance(
+                        self.instrument.quote_asset
+                    ).free
 
-                    if not account_snapshot.has_free_balance(self.instrument.quote_asset, required_quote):
-                        return StrategySignal.hold_campaign()
-
-                    order_requests.append(OrderRequest(side="BUY", order_type="MARKET", quantity=quantity_to_buy_back))
+                    if max_quote > Decimal("0"):
+                        order_requests.append(
+                            OrderRequest.market_buy(
+                                max_quote=max_quote
+                            )
+                        )
 
                 cancel_order_ids = [order.order_id for order in order_state_snapshot.orders
                                     if order.status in {"NEW", "PARTIALLY_FILLED"}]
@@ -77,7 +81,11 @@ class ThreeGreenPyramidSellStrategy:
         for i in range(10):
             price = current_close * (1 + i * Decimal("0.0002"))
             order_requests.append(
-                OrderRequest(side="SELL", order_type="LIMIT", quantity=Decimal("0.1"), price=round(price, 2)))
+                OrderRequest.limit_sell(
+                    max_base=Decimal("0.1"),
+                    min_price=round(price, 2),
+                )
+            )
 
         required_base = sum(
             (
