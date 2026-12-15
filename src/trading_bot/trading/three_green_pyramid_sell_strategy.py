@@ -40,15 +40,19 @@ class ThreeGreenPyramidSellStrategy:
             if is_two_consecutive_red:
                 summary = order_state_snapshot.fill_summary()
 
-                quantity_to_buy_back = summary.sold_base - summary.bought_base
-                quantity_to_buy_back = max(quantity_to_buy_back, Decimal("0.0"))
+                has_base_to_buy_back = summary.sold_base > summary.bought_base
 
                 order_requests: list[OrderRequest] = []
 
-                if quantity_to_buy_back > Decimal("0"):
-                    max_quote = account_snapshot.get_balance(
+                if has_base_to_buy_back:
+                    free_quote = account_snapshot.get_balance(
                         self.instrument.quote_asset
                     ).free
+
+                    max_quote = min(
+                        summary.net_quote_delta,
+                        free_quote,
+                    )
 
                     if max_quote > Decimal("0"):
                         order_requests.append(
