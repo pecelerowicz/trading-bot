@@ -46,9 +46,9 @@ def main():
     print("--- get_current_price ---")
     print(retriever.get_current_price("BTCUSDT"))
 
-    # buy_market_quantity
-    print("--- buy_market_quantity ---")
-    print(executor.buy_market_quantity("BTCUSDT", Decimal("1.0")))
+    # # buy_market_quantity
+    # print("--- buy_market_quantity ---")
+    # print(executor.buy_market_quantity("BTCUSDT", Decimal("0.2")))
 
     # get_open_orders
     print("--- get_open_orders ---")

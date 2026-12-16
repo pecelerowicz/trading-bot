@@ -39,27 +39,23 @@ class ThreeGreenPyramidSellStrategy:
 
             if is_two_consecutive_red:
                 summary = order_state_snapshot.fill_summary()
-
-                has_base_to_buy_back = summary.sold_base > summary.bought_base
-
                 order_requests: list[OrderRequest] = []
 
-                if has_base_to_buy_back:
-                    free_quote = account_snapshot.get_balance(
-                        self.instrument.quote_asset
-                    ).free
+                free_quote = account_snapshot.get_balance(
+                    self.instrument.quote_asset
+                ).free
 
-                    max_quote = min(
-                        summary.net_quote_delta,
-                        free_quote,
-                    )
+                max_quote = min(
+                    summary.received_quote,
+                    free_quote,
+                )
 
-                    if max_quote > Decimal("0"):
-                        order_requests.append(
-                            OrderRequest.market_buy(
-                                max_quote=max_quote
-                            )
+                if max_quote > Decimal("0"):
+                    order_requests.append(
+                        OrderRequest.market_buy(
+                            max_quote=max_quote
                         )
+                    )
 
                 cancel_order_ids = [order.order_id for order in order_state_snapshot.orders
                                     if order.status in {"NEW", "PARTIALLY_FILLED"}]
@@ -80,26 +76,28 @@ class ThreeGreenPyramidSellStrategy:
             return StrategySignal.idle()
 
         current_close = kline.close
+        available_base = account_snapshot.get_balance(
+            self.instrument.base_asset
+        ).free
+
+        if available_base <= Decimal("0"):
+            return StrategySignal.idle()
+
+        quantity_per_order = available_base / Decimal("10")
+        remaining_base = available_base
         order_requests: list[OrderRequest] = []
 
         for i in range(10):
+            quantity = quantity_per_order if i < 9 else remaining_base
             price = current_close * (1 + i * Decimal("0.0002"))
+
             order_requests.append(
                 OrderRequest.limit_sell(
-                    max_base=Decimal("0.1"),
+                    max_base=quantity,
                     min_price=round(price, 2),
                 )
             )
 
-        required_base = sum(
-            (
-                order_request.quantity
-                for order_request in order_requests
-            ),
-            Decimal("0"),
-        )
-
-        if not account_snapshot.has_free_balance(self.instrument.base_asset, required_base):
-            return StrategySignal.idle()
+            remaining_base -= quantity
 
         return StrategySignal.open_campaign(order_requests=order_requests)

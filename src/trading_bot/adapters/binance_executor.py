@@ -107,18 +107,20 @@ class BinanceExecutor:
         if order_request.price is None:
             raise RuntimeError("Limit order request has no price")
 
-        quantity = order_request.quantity
-
         if order_request.quantity_asset == "QUOTE":
-            quantity = _round_down_to_step(
-                value=order_request.quantity / order_request.price,
-                step_size=self._quantity_step_size,
-            )
+            raw_quantity = order_request.quantity / order_request.price
+        else:
+            raw_quantity = order_request.quantity
 
-            if quantity <= Decimal("0"):
-                raise OrderPlacementRejectedError(
-                    "Quote budget is too small for Binance lot size"
-                )
+        quantity = _round_down_to_step(
+            value=raw_quantity,
+            step_size=self._quantity_step_size,
+        )
+
+        if quantity <= Decimal("0"):
+            raise OrderPlacementRejectedError(
+                "Order quantity is too small for Binance lot size"
+            )
 
         order_parameters["quantity"] = str(quantity)
         order_parameters["timeInForce"] = "GTC"
