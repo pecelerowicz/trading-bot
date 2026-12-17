@@ -99,6 +99,9 @@ class TradingDebugLogger:
                     f" | {self._compact_order(placement.order)}"
                 )
 
+            if placement.error_message is not None:
+                message += f" | error={placement.error_message}"
+
             self.order(message)
 
     def campaign(self, message: str) -> None:

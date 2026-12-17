@@ -1,6 +1,6 @@
 import asyncio
 import os
-from decimal import Decimal
+from decimal import Decimal, ROUND_DOWN
 from typing import Any
 
 import aiohttp
@@ -27,10 +27,12 @@ class BinanceExecutor:
         client: AsyncClient,
         instrument: Instrument,
         quantity_step_size: Decimal,
+        quote_asset_precision: int,
     ) -> None:
         self._client = client
         self._instrument = instrument
         self._quantity_step_size = quantity_step_size
+        self._quote_asset_precision = quote_asset_precision
 
     @classmethod
     async def create(cls, environment: str, instrument: Instrument) -> "BinanceExecutor":
@@ -55,11 +57,13 @@ class BinanceExecutor:
             raise ValueError(f"Binance symbol not found: {instrument.symbol}")
 
         quantity_step_size = _get_quantity_step_size(raw_symbol_info)
+        quote_asset_precision = int(raw_symbol_info["quoteAssetPrecision"])
 
         return cls(
             client=client,
             instrument=instrument,
             quantity_step_size=quantity_step_size,
+            quote_asset_precision=quote_asset_precision,
         )
 
     async def update_executor(self, kline: KlineEvent) -> None:
@@ -98,7 +102,19 @@ class BinanceExecutor:
 
         if order_request.order_type == "MARKET":
             if order_request.quantity_asset == "QUOTE":
-                order_parameters["quoteOrderQty"] = str(order_request.quantity)
+                quantum = Decimal("1").scaleb(-self._quote_asset_precision)
+
+                quote_order_quantity = order_request.quantity.quantize(
+                    quantum,
+                    rounding=ROUND_DOWN,
+                )
+
+                if quote_order_quantity <= Decimal("0"):
+                    raise OrderPlacementRejectedError(
+                        "Quote order quantity is too small for Binance precision"
+                    )
+
+                order_parameters["quoteOrderQty"] = str(quote_order_quantity)
             else:
                 order_parameters["quantity"] = str(order_request.quantity)
 

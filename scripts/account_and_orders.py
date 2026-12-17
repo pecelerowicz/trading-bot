@@ -48,7 +48,7 @@ def main():
 
     # # buy_market_quantity
     # print("--- buy_market_quantity ---")
-    # print(executor.buy_market_quantity("BTCUSDT", Decimal("0.2")))
+    # print(executor.buy_market_quantity("BTCUSDT", Decimal("1.0")))
 
     # get_open_orders
     print("--- get_open_orders ---")

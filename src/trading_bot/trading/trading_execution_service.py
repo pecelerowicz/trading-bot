@@ -93,11 +93,19 @@ class TradingExecutionService:
         try:
             order = await self.executor.place_order(order_request)
 
-        except OrderPlacementRejectedError:
-            return Placement(order_request=order_request, status="FAILURE")
+        except OrderPlacementRejectedError as error:
+            return Placement(
+                order_request=order_request,
+                status="FAILURE",
+                error_message=str(error),
+            )
 
-        except OrderPlacementOutcomeUnknownError:
-            return Placement(order_request=order_request, status="UNKNOWN")
+        except OrderPlacementOutcomeUnknownError as error:
+            return Placement(
+                order_request=order_request,
+                status="UNKNOWN",
+                error_message=str(error),
+            )
 
         return Placement(order_request=order_request, status=self._placement_status(order), order=order)
 
