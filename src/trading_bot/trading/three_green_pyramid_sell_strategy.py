@@ -84,20 +84,16 @@ class ThreeGreenPyramidSellStrategy:
             return StrategySignal.idle()
 
         quantity_per_order = available_base / Decimal("10")
-        remaining_base = available_base
         order_requests: list[OrderRequest] = []
 
         for i in range(10):
-            quantity = quantity_per_order if i < 9 else remaining_base
             price = current_close * (1 + i * Decimal("0.0002"))
 
             order_requests.append(
                 OrderRequest.limit_sell(
-                    max_base=quantity,
+                    max_base=quantity_per_order,
                     min_price=round(price, 2),
                 )
             )
-
-            remaining_base -= quantity
 
         return StrategySignal.open_campaign(order_requests=order_requests)
