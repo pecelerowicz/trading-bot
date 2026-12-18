@@ -42,19 +42,27 @@ class PaperExecutor:
 
         return self._current_kline
 
-    def _try_settle_market_order(self, order_request: OrderRequest, execution_price: Decimal) -> bool:
+    def _try_settle_market_order(
+        self,
+        order_request: OrderRequest,
+        execution_price: Decimal,
+    ) -> Decimal | None:
         base_asset = self._instrument.base_asset
         quote_asset = self._instrument.quote_asset
 
         base_balance = self._balances_by_asset[base_asset]
         quote_balance = self._balances_by_asset[quote_asset]
 
-        quantity = order_request.quantity
-        quote_quantity = quantity * execution_price
+        if order_request.quantity_asset == "QUOTE":
+            quote_quantity = order_request.quantity
+            quantity = quote_quantity / execution_price
+        else:
+            quantity = order_request.quantity
+            quote_quantity = quantity * execution_price
 
         if order_request.side == "BUY":
             if quote_balance.free < quote_quantity:
-                return False
+                return None
 
             updated_base_balance = replace(
                 base_balance,
@@ -68,7 +76,7 @@ class PaperExecutor:
 
         elif order_request.side == "SELL":
             if base_balance.free < quantity:
-                return False
+                return None
 
             updated_base_balance = replace(
                 base_balance,
@@ -86,9 +94,9 @@ class PaperExecutor:
         self._balances_by_asset[base_asset] = updated_base_balance
         self._balances_by_asset[quote_asset] = updated_quote_balance
 
-        return True
+        return quantity
 
-    def _try_reserve_limit_order(self, order_request: OrderRequest) -> bool:
+    def _try_reserve_limit_order(self, order_request: OrderRequest) -> Decimal | None:
         if order_request.price is None:
             raise RuntimeError("Limit order request has no price")
 
@@ -98,12 +106,16 @@ class PaperExecutor:
         base_balance = self._balances_by_asset[base_asset]
         quote_balance = self._balances_by_asset[quote_asset]
 
-        quantity = order_request.quantity
-        quote_quantity = quantity * order_request.price
+        if order_request.quantity_asset == "QUOTE":
+            quote_quantity = order_request.quantity
+            quantity = quote_quantity / order_request.price
+        else:
+            quantity = order_request.quantity
+            quote_quantity = quantity * order_request.price
 
         if order_request.side == "BUY":
             if quote_balance.free < quote_quantity:
-                return False
+                return None
 
             updated_quote_balance = replace(
                 quote_balance,
@@ -112,11 +124,11 @@ class PaperExecutor:
             )
 
             self._balances_by_asset[quote_asset] = updated_quote_balance
-            return True
+            return quantity
 
         if order_request.side == "SELL":
             if base_balance.free < quantity:
-                return False
+                return None
 
             updated_base_balance = replace(
                 base_balance,
@@ -125,7 +137,7 @@ class PaperExecutor:
             )
 
             self._balances_by_asset[base_asset] = updated_base_balance
-            return True
+            return quantity
 
         raise ValueError(f"Unsupported order side: {order_request.side}")
 
@@ -239,9 +251,9 @@ class PaperExecutor:
     async def place_order(self, order_request: OrderRequest) -> Order:
         if order_request.order_type == "MARKET":
             execution_price = self._get_current_kline().close
-            was_filled = self._try_settle_market_order(order_request, execution_price)
+            quantity = self._try_settle_market_order(order_request, execution_price)
 
-            if not was_filled:
+            if quantity is None:
                 raise OrderPlacementRejectedError("Insufficient balance for market order")
 
             order_id = str(self._next_order_id)
@@ -251,17 +263,17 @@ class PaperExecutor:
                 order_id=order_id,
                 side=order_request.side,
                 order_type=order_request.order_type,
-                quantity=order_request.quantity,
+                quantity=quantity,
                 price=order_request.price,
                 status="FILLED",
-                filled_quantity=order_request.quantity,
+                filled_quantity=quantity,
                 average_fill_price=execution_price,
             )
 
         elif order_request.order_type == "LIMIT":
-            was_accepted = self._try_reserve_limit_order(order_request)
+            quantity = self._try_reserve_limit_order(order_request)
 
-            if not was_accepted:
+            if quantity is None:
                 raise OrderPlacementRejectedError("Limit order was not accepted")
 
             order_id = str(self._next_order_id)
@@ -271,7 +283,7 @@ class PaperExecutor:
                 order_id=order_id,
                 side=order_request.side,
                 order_type=order_request.order_type,
-                quantity=order_request.quantity,
+                quantity=quantity,
                 price=order_request.price,
                 status="NEW",
                 filled_quantity=Decimal("0.0"),

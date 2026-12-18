@@ -1,6 +1,6 @@
 import asyncio
 import os
-from decimal import Decimal
+from decimal import Decimal, ROUND_DOWN
 from typing import Any
 
 import aiohttp
@@ -22,9 +22,17 @@ from trading_bot.models.order import Order, OrderRequest, OrderStatus
 
 
 class BinanceExecutor:
-    def __init__(self, client: AsyncClient, instrument: Instrument) -> None:
+    def __init__(
+        self,
+        client: AsyncClient,
+        instrument: Instrument,
+        quantity_step_size: Decimal,
+        quote_asset_precision: int,
+    ) -> None:
         self._client = client
         self._instrument = instrument
+        self._quantity_step_size = quantity_step_size
+        self._quote_asset_precision = quote_asset_precision
 
     @classmethod
     async def create(cls, environment: str, instrument: Instrument) -> "BinanceExecutor":
@@ -43,7 +51,27 @@ class BinanceExecutor:
             testnet=environment == "testnet",
         )
 
-        return cls(client=client, instrument=instrument)
+        raw_symbol_info = await client.get_symbol_info(instrument.symbol)
+
+        if raw_symbol_info is None:
+            raise ValueError(f"Binance symbol not found: {instrument.symbol}")
+
+        quantity_step_size = _get_quantity_step_size(raw_symbol_info)
+        quote_asset_precision = int(raw_symbol_info["quoteAssetPrecision"])
+
+        print(
+            f"BINANCE SYMBOL INFO | "
+            f"symbol={instrument.symbol} | "
+            f"quantity_step_size={quantity_step_size} | "
+            f"quote_asset_precision={quote_asset_precision}"
+        )
+
+        return cls(
+            client=client,
+            instrument=instrument,
+            quantity_step_size=quantity_step_size,
+            quote_asset_precision=quote_asset_precision,
+        )
 
     async def update_executor(self, kline: KlineEvent) -> None:
         pass
@@ -76,13 +104,50 @@ class BinanceExecutor:
             "symbol": self._instrument.symbol,
             "side": order_request.side,
             "type": order_request.order_type,
-            "quantity": str(order_request.quantity),
             "newOrderRespType": "RESULT",
         }
 
-        if order_request.order_type == "LIMIT":
-            order_parameters["timeInForce"] = "GTC"
-            order_parameters["price"] = str(order_request.price)
+        if order_request.order_type == "MARKET":
+            if order_request.quantity_asset == "QUOTE":
+                quantum = Decimal("1").scaleb(-self._quote_asset_precision)
+
+                quote_order_quantity = order_request.quantity.quantize(
+                    quantum,
+                    rounding=ROUND_DOWN,
+                )
+
+                if quote_order_quantity <= Decimal("0"):
+                    raise OrderPlacementRejectedError(
+                        "Quote order quantity is too small for Binance precision"
+                    )
+
+                order_parameters["quoteOrderQty"] = str(quote_order_quantity)
+            else:
+                order_parameters["quantity"] = str(order_request.quantity)
+
+            return order_parameters
+
+        if order_request.price is None:
+            raise RuntimeError("Limit order request has no price")
+
+        if order_request.quantity_asset == "QUOTE":
+            raw_quantity = order_request.quantity / order_request.price
+        else:
+            raw_quantity = order_request.quantity
+
+        quantity = _round_down_to_step(
+            value=raw_quantity,
+            step_size=self._quantity_step_size,
+        )
+
+        if quantity <= Decimal("0"):
+            raise OrderPlacementRejectedError(
+                "Order quantity is too small for Binance lot size"
+            )
+
+        order_parameters["quantity"] = str(quantity)
+        order_parameters["timeInForce"] = "GTC"
+        order_parameters["price"] = str(order_request.price)
 
         return order_parameters
 
@@ -231,6 +296,25 @@ class BinanceExecutor:
 
     async def close(self) -> None:
         await self._client.close_connection()
+
+
+def _get_quantity_step_size(raw_symbol_info: dict[str, Any]) -> Decimal:
+    for raw_filter in raw_symbol_info.get("filters", []):
+        if raw_filter.get("filterType") != "LOT_SIZE":
+            continue
+
+        step_size = Decimal(raw_filter["stepSize"])
+
+        if step_size <= Decimal("0"):
+            raise ValueError("Binance LOT_SIZE stepSize must be positive")
+
+        return step_size
+
+    raise ValueError("Binance LOT_SIZE filter was not found")
+
+
+def _round_down_to_step(value: Decimal, step_size: Decimal) -> Decimal:
+    return (value // step_size) * step_size
 
 
 def _get_required_env_var(name: str) -> str:

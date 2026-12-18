@@ -41,6 +41,7 @@ class Cancellation(Operation):
 @dataclass(frozen=True, kw_only=True)
 class Placement(Operation):
     order_request: OrderRequest
+    error_message: str | None = None
 
 
 @dataclass(frozen=True)

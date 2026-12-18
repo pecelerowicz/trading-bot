@@ -14,7 +14,7 @@ def main():
     api_secret = os.getenv("BINANCE_API_SECRET_PRODUCTION")
     client = Client(api_key=api_key, api_secret=api_secret)
 
-    symbol = "ADAUSDT"
+    symbol = "BTCUSDT"
     interval = "1h"
     initial_date = "2010-01-01"
     final_date = "2030-01-01"

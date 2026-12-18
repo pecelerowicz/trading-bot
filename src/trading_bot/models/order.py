@@ -6,6 +6,7 @@ from trading_bot.errors import InvalidOrderRequestError
 
 OrderSide = Literal["BUY", "SELL"]
 OrderType = Literal["MARKET", "LIMIT"]
+QuantityAsset = Literal["BASE", "QUOTE"]
 
 @dataclass(frozen=True)
 class OrderRequest:
@@ -13,6 +14,45 @@ class OrderRequest:
     order_type: OrderType
     quantity: Decimal
     price: Decimal | None = None
+    quantity_asset: QuantityAsset = "BASE"
+
+    @classmethod
+    def limit_buy(cls, max_quote: Decimal, max_price: Decimal) -> "OrderRequest":
+        return cls(
+            side="BUY",
+            order_type="LIMIT",
+            quantity=max_quote,
+            price=max_price,
+            quantity_asset="QUOTE",
+        )
+
+    @classmethod
+    def limit_sell(cls, max_base: Decimal, min_price: Decimal) -> "OrderRequest":
+        return cls(
+            side="SELL",
+            order_type="LIMIT",
+            quantity=max_base,
+            price=min_price,
+            quantity_asset="BASE",
+        )
+
+    @classmethod
+    def market_buy(cls, max_quote: Decimal) -> "OrderRequest":
+        return cls(
+            side="BUY",
+            order_type="MARKET",
+            quantity=max_quote,
+            quantity_asset="QUOTE",
+        )
+
+    @classmethod
+    def market_sell(cls, max_base: Decimal) -> "OrderRequest":
+        return cls(
+            side="SELL",
+            order_type="MARKET",
+            quantity=max_base,
+            quantity_asset="BASE",
+        )
 
     def __post_init__(self) -> None:
         if self.side not in {"BUY", "SELL"}:
@@ -23,6 +63,11 @@ class OrderRequest:
 
         if self.quantity <= Decimal("0"):
             raise InvalidOrderRequestError("Order quantity must be positive")
+
+        if self.quantity_asset not in {"BASE", "QUOTE"}:
+            raise InvalidOrderRequestError(
+                f"Unsupported quantity asset: {self.quantity_asset}"
+            )
 
         if self.order_type == "MARKET":
             if self.price is not None:
