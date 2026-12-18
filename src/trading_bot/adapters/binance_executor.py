@@ -35,11 +35,13 @@ class BinanceExecutor:
         client: AsyncClient,
         instrument: Instrument,
         quantity_step_size: Decimal,
+        price_tick_size: Decimal,
         quote_asset_precision: int,
     ) -> None:
         self._client = client
         self._instrument = instrument
         self._quantity_step_size = quantity_step_size
+        self._price_tick_size = price_tick_size
         self._quote_asset_precision = quote_asset_precision
 
     @classmethod
@@ -65,12 +67,14 @@ class BinanceExecutor:
             raise ValueError(f"Binance symbol not found: {instrument.symbol}")
 
         quantity_step_size = _get_quantity_step_size(raw_symbol_info)
+        price_tick_size = _get_price_tick_size(raw_symbol_info)
         quote_asset_precision = int(raw_symbol_info["quoteAssetPrecision"])
 
         print(
             f"BINANCE SYMBOL INFO | "
             f"symbol={instrument.symbol} | "
             f"quantity_step_size={quantity_step_size} | "
+            f"price_tick_size={price_tick_size} | "
             f"quote_asset_precision={quote_asset_precision}"
         )
 
@@ -78,6 +82,7 @@ class BinanceExecutor:
             client=client,
             instrument=instrument,
             quantity_step_size=quantity_step_size,
+            price_tick_size=price_tick_size,
             quote_asset_precision=quote_asset_precision,
         )
 
@@ -138,7 +143,17 @@ class BinanceExecutor:
             }
 
         if isinstance(order_request, LimitBuy):
-            raw_quantity = order_request.max_quote / order_request.max_price
+            price = _round_down_to_step(
+                value=order_request.max_price,
+                step_size=self._price_tick_size,
+            )
+
+            if price <= Decimal("0"):
+                raise OrderPlacementRejectedError(
+                    "Order price is too small for Binance price tick size"
+                )
+
+            raw_quantity = order_request.max_quote / price
             quantity = _round_down_to_step(
                 value=raw_quantity,
                 step_size=self._quantity_step_size,
@@ -155,7 +170,7 @@ class BinanceExecutor:
                 "type": "LIMIT",
                 "quantity": str(quantity),
                 "timeInForce": "GTC",
-                "price": str(order_request.max_price),
+                "price": str(price),
                 "newOrderRespType": "RESULT",
             }
 
@@ -170,13 +185,18 @@ class BinanceExecutor:
                     "Order quantity is too small for Binance lot size"
                 )
 
+            price = _round_up_to_step(
+                value=order_request.min_price,
+                step_size=self._price_tick_size,
+            )
+
             return {
                 "symbol": self._instrument.symbol,
                 "side": "SELL",
                 "type": "LIMIT",
                 "quantity": str(quantity),
                 "timeInForce": "GTC",
-                "price": str(order_request.min_price),
+                "price": str(price),
                 "newOrderRespType": "RESULT",
             }
 
@@ -344,8 +364,32 @@ def _get_quantity_step_size(raw_symbol_info: dict[str, Any]) -> Decimal:
     raise ValueError("Binance LOT_SIZE filter was not found")
 
 
+def _get_price_tick_size(raw_symbol_info: dict[str, Any]) -> Decimal:
+    for raw_filter in raw_symbol_info.get("filters", []):
+        if raw_filter.get("filterType") != "PRICE_FILTER":
+            continue
+
+        tick_size = Decimal(raw_filter["tickSize"])
+
+        if tick_size <= Decimal("0"):
+            raise ValueError("Binance PRICE_FILTER tickSize must be positive")
+
+        return tick_size
+
+    raise ValueError("Binance PRICE_FILTER was not found")
+
+
 def _round_down_to_step(value: Decimal, step_size: Decimal) -> Decimal:
     return (value // step_size) * step_size
+
+
+def _round_up_to_step(value: Decimal, step_size: Decimal) -> Decimal:
+    rounded_down = _round_down_to_step(value, step_size)
+
+    if rounded_down == value:
+        return value
+
+    return rounded_down + step_size
 
 
 def _get_required_env_var(name: str) -> str:

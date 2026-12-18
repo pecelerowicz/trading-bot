@@ -74,7 +74,7 @@ class ThreeGreenPyramidSellStrategy:
             order_requests.append(
                 LimitSell(
                     max_base=quantity_per_order,
-                    min_price=round(price, 2),
+                    min_price=price,
                 )
             )
 
