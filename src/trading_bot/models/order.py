@@ -8,6 +8,51 @@ OrderSide = Literal["BUY", "SELL"]
 OrderType = Literal["MARKET", "LIMIT"]
 QuantityAsset = Literal["BASE", "QUOTE"]
 
+
+@dataclass(frozen=True)
+class LimitBuy:
+    max_quote: Decimal
+    max_price: Decimal
+
+    def __post_init__(self) -> None:
+        if self.max_quote <= Decimal("0"):
+            raise InvalidOrderRequestError("Maximum quote quantity must be positive")
+
+        if self.max_price <= Decimal("0"):
+            raise InvalidOrderRequestError("Maximum price must be positive")
+
+
+@dataclass(frozen=True)
+class LimitSell:
+    max_base: Decimal
+    min_price: Decimal
+
+    def __post_init__(self) -> None:
+        if self.max_base <= Decimal("0"):
+            raise InvalidOrderRequestError("Maximum base quantity must be positive")
+
+        if self.min_price <= Decimal("0"):
+            raise InvalidOrderRequestError("Minimum price must be positive")
+
+
+@dataclass(frozen=True)
+class MarketBuy:
+    max_quote: Decimal
+
+    def __post_init__(self) -> None:
+        if self.max_quote <= Decimal("0"):
+            raise InvalidOrderRequestError("Maximum quote quantity must be positive")
+
+
+@dataclass(frozen=True)
+class MarketSell:
+    max_base: Decimal
+
+    def __post_init__(self) -> None:
+        if self.max_base <= Decimal("0"):
+            raise InvalidOrderRequestError("Maximum base quantity must be positive")
+
+
 @dataclass(frozen=True)
 class OrderRequest:
     side: OrderSide
@@ -82,6 +127,7 @@ class OrderRequest:
 
 
 OrderStatus = Literal["NEW", "PARTIALLY_FILLED", "FILLED", "CANCELED", "VENUE_EXPIRED"]
+
 
 @dataclass(frozen=True)
 class Order:
