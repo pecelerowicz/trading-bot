@@ -59,6 +59,13 @@ class BinanceExecutor:
         quantity_step_size = _get_quantity_step_size(raw_symbol_info)
         quote_asset_precision = int(raw_symbol_info["quoteAssetPrecision"])
 
+        print(
+            f"BINANCE SYMBOL INFO | "
+            f"symbol={instrument.symbol} | "
+            f"quantity_step_size={quantity_step_size} | "
+            f"quote_asset_precision={quote_asset_precision}"
+        )
+
         return cls(
             client=client,
             instrument=instrument,
