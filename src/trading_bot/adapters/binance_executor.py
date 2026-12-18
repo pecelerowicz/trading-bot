@@ -18,7 +18,15 @@ from trading_bot.errors import (
 from trading_bot.models.account import AccountSnapshot, AssetBalance
 from trading_bot.models.instrument import Instrument
 from trading_bot.models.kline_event import KlineEvent
-from trading_bot.models.order import Order, OrderRequest, OrderStatus
+from trading_bot.models.order import (
+    LimitBuy,
+    LimitSell,
+    MarketBuy,
+    MarketSell,
+    Order,
+    OrderRequest,
+    OrderStatus,
+)
 
 
 class BinanceExecutor:
@@ -100,56 +108,79 @@ class BinanceExecutor:
             ) from error
 
     def _build_order_parameters(self, order_request: OrderRequest) -> dict[str, Any]:
-        order_parameters: dict[str, Any] = {
-            "symbol": self._instrument.symbol,
-            "side": order_request.side,
-            "type": order_request.order_type,
-            "newOrderRespType": "RESULT",
-        }
-
-        if order_request.order_type == "MARKET":
-            if order_request.quantity_asset == "QUOTE":
-                quantum = Decimal("1").scaleb(-self._quote_asset_precision)
-
-                quote_order_quantity = order_request.quantity.quantize(
-                    quantum,
-                    rounding=ROUND_DOWN,
-                )
-
-                if quote_order_quantity <= Decimal("0"):
-                    raise OrderPlacementRejectedError(
-                        "Quote order quantity is too small for Binance precision"
-                    )
-
-                order_parameters["quoteOrderQty"] = str(quote_order_quantity)
-            else:
-                order_parameters["quantity"] = str(order_request.quantity)
-
-            return order_parameters
-
-        if order_request.price is None:
-            raise RuntimeError("Limit order request has no price")
-
-        if order_request.quantity_asset == "QUOTE":
-            raw_quantity = order_request.quantity / order_request.price
-        else:
-            raw_quantity = order_request.quantity
-
-        quantity = _round_down_to_step(
-            value=raw_quantity,
-            step_size=self._quantity_step_size,
-        )
-
-        if quantity <= Decimal("0"):
-            raise OrderPlacementRejectedError(
-                "Order quantity is too small for Binance lot size"
+        if isinstance(order_request, MarketBuy):
+            quantum = Decimal("1").scaleb(-self._quote_asset_precision)
+            quote_order_quantity = order_request.max_quote.quantize(
+                quantum,
+                rounding=ROUND_DOWN,
             )
 
-        order_parameters["quantity"] = str(quantity)
-        order_parameters["timeInForce"] = "GTC"
-        order_parameters["price"] = str(order_request.price)
+            if quote_order_quantity <= Decimal("0"):
+                raise OrderPlacementRejectedError(
+                    "Quote order quantity is too small for Binance precision"
+                )
 
-        return order_parameters
+            return {
+                "symbol": self._instrument.symbol,
+                "side": "BUY",
+                "type": "MARKET",
+                "quoteOrderQty": str(quote_order_quantity),
+                "newOrderRespType": "RESULT",
+            }
+
+        if isinstance(order_request, MarketSell):
+            return {
+                "symbol": self._instrument.symbol,
+                "side": "SELL",
+                "type": "MARKET",
+                "quantity": str(order_request.max_base),
+                "newOrderRespType": "RESULT",
+            }
+
+        if isinstance(order_request, LimitBuy):
+            raw_quantity = order_request.max_quote / order_request.max_price
+            quantity = _round_down_to_step(
+                value=raw_quantity,
+                step_size=self._quantity_step_size,
+            )
+
+            if quantity <= Decimal("0"):
+                raise OrderPlacementRejectedError(
+                    "Order quantity is too small for Binance lot size"
+                )
+
+            return {
+                "symbol": self._instrument.symbol,
+                "side": "BUY",
+                "type": "LIMIT",
+                "quantity": str(quantity),
+                "timeInForce": "GTC",
+                "price": str(order_request.max_price),
+                "newOrderRespType": "RESULT",
+            }
+
+        if isinstance(order_request, LimitSell):
+            quantity = _round_down_to_step(
+                value=order_request.max_base,
+                step_size=self._quantity_step_size,
+            )
+
+            if quantity <= Decimal("0"):
+                raise OrderPlacementRejectedError(
+                    "Order quantity is too small for Binance lot size"
+                )
+
+            return {
+                "symbol": self._instrument.symbol,
+                "side": "SELL",
+                "type": "LIMIT",
+                "quantity": str(quantity),
+                "timeInForce": "GTC",
+                "price": str(order_request.min_price),
+                "newOrderRespType": "RESULT",
+            }
+
+        raise TypeError(f"Unsupported order request: {type(order_request).__name__}")
 
     async def get_order(self, order_id: str) -> Order:
         binance_order_id = int(order_id)

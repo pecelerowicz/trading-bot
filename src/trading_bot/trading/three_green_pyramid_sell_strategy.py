@@ -4,7 +4,7 @@ from trading_bot.models.account import AccountSnapshot
 from trading_bot.models.order_state import OrderStateSnapshot
 from trading_bot.models.instrument import Instrument
 from trading_bot.models.kline_event import KlineEvent
-from trading_bot.models.order import OrderRequest
+from trading_bot.models.order import LimitSell, MarketBuy, OrderRequest
 from trading_bot.models.step_record import KlineRecord
 from trading_bot.trading.signal import SignalType, StrategySignal
 
@@ -72,7 +72,7 @@ class ThreeGreenPyramidSellStrategy:
             price = kline.close * (1 + i * Decimal("0.0002"))
 
             order_requests.append(
-                OrderRequest.limit_sell(
+                LimitSell(
                     max_base=quantity_per_order,
                     min_price=round(price, 2),
                 )
@@ -112,7 +112,7 @@ class ThreeGreenPyramidSellStrategy:
 
         if max_quote > Decimal("0"):
             order_requests.append(
-                OrderRequest.market_buy(
+                MarketBuy(
                     max_quote=max_quote
                 )
             )

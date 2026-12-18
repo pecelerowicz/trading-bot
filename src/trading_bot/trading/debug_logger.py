@@ -2,7 +2,7 @@ from decimal import Decimal
 
 from trading_bot.models.execution import Execution
 from trading_bot.models.kline_event import KlineEvent
-from trading_bot.models.order import Order, OrderRequest
+from trading_bot.models.order import LimitBuy, LimitSell, MarketBuy, MarketSell, Order, OrderRequest
 
 
 class TradingDebugLogger:
@@ -78,21 +78,8 @@ class TradingDebugLogger:
             if placement.status == "SUCCESS":
                 continue
 
-            order_request = placement.order_request
-
-            price = (
-                f"{order_request.price:.4f}"
-                if order_request.price is not None
-                else "-"
-            )
-
-            message = (
-                f"Place {order_request.side} "
-                f"{order_request.order_type}: "
-                f"{placement.status} | "
-                f"qty={order_request.quantity} | "
-                f"price={price}"
-            )
+            label, details = self._order_request_log_parts(placement.order_request)
+            message = f"Place {label}: {placement.status} | {details}"
 
             if placement.order is not None:
                 message += (
@@ -118,17 +105,11 @@ class TradingDebugLogger:
         order_id: str,
         order_request: OrderRequest,
     ) -> None:
-        price = (
-            f"{order_request.price:.4f}"
-            if order_request.price is not None
-            else "-"
-        )
+        label, details = self._order_request_log_parts(order_request)
 
         self.order(
             f"Placing order #{order_id}: "
-            f"{order_request.side} {order_request.order_type} | "
-            f"qty={order_request.quantity} | "
-            f"price={price}"
+            f"{label} | {details}"
         )
 
     def placed_orders(self, orders: list[Order]) -> None:
@@ -158,6 +139,27 @@ class TradingDebugLogger:
             f"Canceled {len(orders)} order(s): "
             + " || ".join(compact_orders)
         )
+
+    def _order_request_log_parts(self, order_request: OrderRequest) -> tuple[str, str]:
+        if isinstance(order_request, LimitBuy):
+            return (
+                "BUY LIMIT",
+                f"max_quote={order_request.max_quote} | max_price={order_request.max_price:.4f}",
+            )
+
+        if isinstance(order_request, LimitSell):
+            return (
+                "SELL LIMIT",
+                f"max_base={order_request.max_base} | min_price={order_request.min_price:.4f}",
+            )
+
+        if isinstance(order_request, MarketBuy):
+            return "BUY MARKET", f"max_quote={order_request.max_quote}"
+
+        if isinstance(order_request, MarketSell):
+            return "SELL MARKET", f"max_base={order_request.max_base}"
+
+        raise TypeError(f"Unsupported order request: {type(order_request).__name__}")
 
     def _compact_order(self, order: Order) -> str:
         order_type = (
