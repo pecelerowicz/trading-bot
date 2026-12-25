@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from trading_bot.errors import OrderCancellationRejectedError, OrderNotFoundError, OrderPlacementRejectedError
 from trading_bot.models.account import AssetBalance, AccountSnapshot
+from trading_bot.models.execution_rules import ExecutionRules
 from trading_bot.models.instrument import Instrument
 from trading_bot.models.kline_event import KlineEvent
 from trading_bot.trading.debug_logger import TradingDebugLogger
@@ -11,10 +12,12 @@ from trading_bot.models.order import LimitBuy, LimitSell, MarketBuy, MarketSell,
 
 # TODO: Extract account settlement if fees, partial fills, or multiple instruments make this class grow further.
 class PaperExecutor:
-    def __init__(self, logger: TradingDebugLogger, instrument: Instrument, initial_account: AccountSnapshot) -> None:
+    def __init__(self, logger: TradingDebugLogger, instrument: Instrument, initial_account: AccountSnapshot,
+                 execution_rules: ExecutionRules) -> None:
         self._next_order_id = 1
         self._logger = logger
         self._instrument = instrument
+        self._execution_rules = execution_rules
         self._current_kline: KlineEvent | None = None
         self._orders_by_id: dict[str, Order] = {}
         self._balances_by_asset: dict[str, AssetBalance] = {
@@ -236,6 +239,9 @@ class PaperExecutor:
             self._logger.fill_limit_order(updated_order, kline)
 
         self._print_balances()
+
+    def get_execution_rules(self) -> ExecutionRules:
+        return self._execution_rules
 
     async def place_order(self, order_intent: OrderIntent) -> Order:
         order_id = str(self._next_order_id)

@@ -1,6 +1,8 @@
 import asyncio
 import os
 from decimal import Decimal
+from fractions import Fraction
+from math import lcm
 from typing import Any
 
 import aiohttp
@@ -16,6 +18,7 @@ from trading_bot.errors import (
     OrderRetrievalError,
 )
 from trading_bot.models.account import AccountSnapshot, AssetBalance
+from trading_bot.models.execution_rules import ExecutionRules
 from trading_bot.models.instrument import Instrument
 from trading_bot.models.kline_event import KlineEvent
 from trading_bot.models.order import (
@@ -34,9 +37,11 @@ class BinanceExecutor:
         self,
         client: AsyncClient,
         instrument: Instrument,
+        execution_rules: ExecutionRules,
     ) -> None:
         self._client = client
         self._instrument = instrument
+        self._execution_rules = execution_rules
 
     @classmethod
     async def create(cls, environment: str, instrument: Instrument) -> "BinanceExecutor":
@@ -55,13 +60,28 @@ class BinanceExecutor:
             testnet=environment == "testnet",
         )
 
+        try:
+            raw_symbol_info = await client.get_symbol_info(instrument.symbol)
+
+            if raw_symbol_info is None:
+                raise ValueError(f"Unknown Binance symbol: {instrument.symbol}")
+
+            execution_rules = _get_execution_rules(raw_symbol_info)
+        except Exception:
+            await client.close_connection()
+            raise
+
         return cls(
             client=client,
             instrument=instrument,
+            execution_rules=execution_rules,
         )
 
     async def update_executor(self, kline: KlineEvent) -> None:
         pass
+
+    def get_execution_rules(self) -> ExecutionRules:
+        return self._execution_rules
 
     async def place_order(self, order_intent: OrderIntent) -> Order:
         order_parameters = self._build_order_parameters(order_intent)
@@ -276,6 +296,43 @@ class BinanceExecutor:
 
     async def close(self) -> None:
         await self._client.close_connection()
+
+
+def _get_execution_rules(raw_symbol_info: dict[str, Any]) -> ExecutionRules:
+    filters = {
+        raw_filter["filterType"]: raw_filter
+        for raw_filter in raw_symbol_info["filters"]
+    }
+
+    limit_base_step = Decimal(filters["LOT_SIZE"]["stepSize"])
+    market_lot_size = filters.get("MARKET_LOT_SIZE", {})
+    market_step = Decimal(market_lot_size.get("stepSize", "0"))
+
+    return ExecutionRules(
+        limit_base_step=limit_base_step,
+        market_base_step=_get_market_base_step(limit_base_step, market_step),
+        market_quote_step=Decimal(f"1e-{raw_symbol_info['quoteAssetPrecision']}"),
+        price_tick=Decimal(filters["PRICE_FILTER"]["tickSize"]),
+    )
+
+
+def _get_market_base_step(limit_base_step: Decimal, market_step: Decimal) -> Decimal:
+    if not limit_base_step.is_finite() or limit_base_step <= Decimal("0"):
+        raise ValueError("Invalid Binance LOT_SIZE stepSize")
+
+    if not market_step.is_finite() or market_step < Decimal("0"):
+        raise ValueError("Invalid Binance MARKET_LOT_SIZE stepSize")
+
+    if market_step == Decimal("0"):
+        return limit_base_step
+
+    # MARKET quantities must respect both quantity filters.
+    exponent = min(int(limit_base_step.as_tuple().exponent), int(market_step.as_tuple().exponent))
+    unit = Fraction(10) ** exponent
+    limit_units = int(Fraction(limit_base_step) / unit)
+    market_units = int(Fraction(market_step) / unit)
+
+    return Decimal(f"{lcm(limit_units, market_units)}e{exponent}")
 
 
 def _get_required_env_var(name: str) -> str:

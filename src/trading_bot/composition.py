@@ -109,6 +109,7 @@ async def build_executor(
             logger=logger,
             instrument=instrument,
             initial_account=initial_account,
+            execution_rules=executor_config.execution_rules,
         )
 
     if executor_config.exchange == "binance":
