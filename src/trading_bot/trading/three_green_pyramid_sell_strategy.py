@@ -4,7 +4,7 @@ from trading_bot.models.account import AccountSnapshot
 from trading_bot.models.order_state import OrderStateSnapshot
 from trading_bot.models.instrument import Instrument
 from trading_bot.models.kline_event import KlineEvent
-from trading_bot.models.order import LimitSell, MarketBuy, OrderRequest
+from trading_bot.models.order import LimitSell, MarketBuy, OrderIntent
 from trading_bot.models.step_record import KlineRecord
 from trading_bot.trading.signal import SignalType, StrategySignal
 
@@ -66,12 +66,12 @@ class ThreeGreenPyramidSellStrategy:
             return StrategySignal.idle()
 
         quantity_per_order = available_base / Decimal("10")
-        order_requests: list[OrderRequest] = []
+        order_intents: list[OrderIntent] = []
 
         for i in range(10):
             price = kline.close * (1 + i * Decimal("0.0002"))
 
-            order_requests.append(
+            order_intents.append(
                 LimitSell(
                     max_base=quantity_per_order,
                     min_price=price,
@@ -79,7 +79,7 @@ class ThreeGreenPyramidSellStrategy:
             )
 
         return StrategySignal.open_campaign(
-            order_requests=order_requests
+            order_intents=order_intents
         )
 
     def _should_close_campaign(self, klines: list[KlineEvent]) -> bool:
@@ -99,7 +99,7 @@ class ThreeGreenPyramidSellStrategy:
         account_snapshot: AccountSnapshot,
     ) -> StrategySignal:
         summary = order_state_snapshot.fill_summary()
-        order_requests: list[OrderRequest] = []
+        order_intents: list[OrderIntent] = []
 
         free_quote = account_snapshot.get_balance(
             self.instrument.quote_asset
@@ -111,7 +111,7 @@ class ThreeGreenPyramidSellStrategy:
         )
 
         if max_quote > Decimal("0"):
-            order_requests.append(
+            order_intents.append(
                 MarketBuy(
                     max_quote=max_quote
                 )
@@ -125,5 +125,5 @@ class ThreeGreenPyramidSellStrategy:
 
         return StrategySignal.close_campaign(
             cancel_order_ids=cancel_order_ids,
-            order_requests=order_requests,
+            order_intents=order_intents,
         )

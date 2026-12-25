@@ -1,4 +1,4 @@
-class InvalidOrderRequestError(ValueError):
+class InvalidOrderIntentError(ValueError):
     pass
 
 

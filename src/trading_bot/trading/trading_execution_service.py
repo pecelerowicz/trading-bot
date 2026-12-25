@@ -14,7 +14,7 @@ from trading_bot.models.execution import (
     Placement,
 )
 from trading_bot.models.kline_event import KlineEvent
-from trading_bot.models.order import Order, OrderRequest
+from trading_bot.models.order import Order, OrderIntent
 from trading_bot.ports.executor import Executor
 from trading_bot.trading.debug_logger import TradingDebugLogger
 from trading_bot.trading.signal import StrategySignal
@@ -55,20 +55,20 @@ class TradingExecutionService:
                 for remaining_order_id in remaining_order_ids:
                     cancellations.append(Cancellation(order_id=remaining_order_id, status="NOT_EXECUTED"))
 
-                for order_request in signal.order_requests:
-                    placements.append(Placement(order_request=order_request, status="NOT_EXECUTED"))
+                for order_intent in signal.order_intents:
+                    placements.append(Placement(order_intent=order_intent, status="NOT_EXECUTED"))
 
                 return Execution(cancellations=tuple(cancellations), placements=tuple(placements))
 
-        for index, order_request in enumerate(signal.order_requests):
-            placement = await self._execute_placement(order_request)
+        for index, order_intent in enumerate(signal.order_intents):
+            placement = await self._execute_placement(order_intent)
             placements.append(placement)
 
             if placement.status != "SUCCESS":
-                remaining_order_requests = signal.order_requests[index + 1:]
+                remaining_order_intents = signal.order_intents[index + 1:]
 
-                for remaining_order_request in remaining_order_requests:
-                    placements.append(Placement(order_request=remaining_order_request, status="NOT_EXECUTED"))
+                for remaining_order_intent in remaining_order_intents:
+                    placements.append(Placement(order_intent=remaining_order_intent, status="NOT_EXECUTED"))
 
                 return Execution(cancellations=tuple(cancellations), placements=tuple(placements))
 
@@ -89,25 +89,25 @@ class TradingExecutionService:
 
         return Cancellation(order_id=order_id, status="SUCCESS", order=order)
 
-    async def _execute_placement(self, order_request: OrderRequest) -> Placement:
+    async def _execute_placement(self, order_intent: OrderIntent) -> Placement:
         try:
-            order = await self.executor.place_order(order_request)
+            order = await self.executor.place_order(order_intent)
 
         except OrderPlacementRejectedError as error:
             return Placement(
-                order_request=order_request,
+                order_intent=order_intent,
                 status="FAILURE",
                 error_message=str(error),
             )
 
         except OrderPlacementOutcomeUnknownError as error:
             return Placement(
-                order_request=order_request,
+                order_intent=order_intent,
                 status="UNKNOWN",
                 error_message=str(error),
             )
 
-        return Placement(order_request=order_request, status=self._placement_status(order), order=order)
+        return Placement(order_intent=order_intent, status=self._placement_status(order), order=order)
 
     def _placement_status(self, order: Order) -> OperationStatus:
         if order.order_type == "MARKET":

@@ -24,7 +24,7 @@ from trading_bot.models.order import (
     MarketBuy,
     MarketSell,
     Order,
-    OrderRequest,
+    OrderIntent,
     OrderStatus,
 )
 
@@ -63,8 +63,8 @@ class BinanceExecutor:
     async def update_executor(self, kline: KlineEvent) -> None:
         pass
 
-    async def place_order(self, order_request: OrderRequest) -> Order:
-        order_parameters = self._build_order_parameters(order_request)
+    async def place_order(self, order_intent: OrderIntent) -> Order:
+        order_parameters = self._build_order_parameters(order_intent)
 
         try:
             raw_order = await self._client.create_order(**order_parameters)
@@ -86,27 +86,27 @@ class BinanceExecutor:
                 "Invalid Binance response while placing order"
             ) from error
 
-    def _build_order_parameters(self, order_request: OrderRequest) -> dict[str, Any]:
-        if isinstance(order_request, MarketBuy):
+    def _build_order_parameters(self, order_intent: OrderIntent) -> dict[str, Any]:
+        if isinstance(order_intent, MarketBuy):
             return {
                 "symbol": self._instrument.symbol,
                 "side": "BUY",
                 "type": "MARKET",
-                "quoteOrderQty": str(order_request.max_quote),
+                "quoteOrderQty": str(order_intent.max_quote),
                 "newOrderRespType": "RESULT",
             }
 
-        if isinstance(order_request, MarketSell):
+        if isinstance(order_intent, MarketSell):
             return {
                 "symbol": self._instrument.symbol,
                 "side": "SELL",
                 "type": "MARKET",
-                "quantity": str(order_request.max_base),
+                "quantity": str(order_intent.max_base),
                 "newOrderRespType": "RESULT",
             }
 
-        if isinstance(order_request, LimitBuy):
-            quantity = order_request.max_quote / order_request.max_price
+        if isinstance(order_intent, LimitBuy):
+            quantity = order_intent.max_quote / order_intent.max_price
 
             return {
                 "symbol": self._instrument.symbol,
@@ -114,22 +114,22 @@ class BinanceExecutor:
                 "type": "LIMIT",
                 "quantity": str(quantity),
                 "timeInForce": "GTC",
-                "price": str(order_request.max_price),
+                "price": str(order_intent.max_price),
                 "newOrderRespType": "RESULT",
             }
 
-        if isinstance(order_request, LimitSell):
+        if isinstance(order_intent, LimitSell):
             return {
                 "symbol": self._instrument.symbol,
                 "side": "SELL",
                 "type": "LIMIT",
-                "quantity": str(order_request.max_base),
+                "quantity": str(order_intent.max_base),
                 "timeInForce": "GTC",
-                "price": str(order_request.min_price),
+                "price": str(order_intent.min_price),
                 "newOrderRespType": "RESULT",
             }
 
-        raise TypeError(f"Unsupported order request: {type(order_request).__name__}")
+        raise TypeError(f"Unsupported order intent: {type(order_intent).__name__}")
 
     async def get_order(self, order_id: str) -> Order:
         binance_order_id = int(order_id)
