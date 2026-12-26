@@ -2,6 +2,10 @@ class InvalidOrderIntentError(ValueError):
     pass
 
 
+class InvalidOrderRequestError(ValueError):
+    pass
+
+
 class ExecutorError(Exception):
     pass
 
