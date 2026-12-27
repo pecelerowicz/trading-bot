@@ -7,7 +7,7 @@ from trading_bot.models.execution_rules import ExecutionRules
 from trading_bot.models.instrument import Instrument
 from trading_bot.models.kline_event import KlineEvent
 from trading_bot.trading.debug_logger import TradingDebugLogger
-from trading_bot.models.order import LimitBuy, LimitSell, MarketBuy, MarketSell, Order, OrderIntent
+from trading_bot.models.order import LimitBuyIntent, LimitSellIntent, MarketBuyIntent, MarketSellIntent, Order, OrderIntent
 
 
 # TODO: Extract account settlement if fees, partial fills, or multiple instruments make this class grow further.
@@ -47,7 +47,7 @@ class PaperExecutor:
 
     def _try_settle_market_buy(
         self,
-        order_intent: MarketBuy,
+        order_intent: MarketBuyIntent,
         execution_price: Decimal,
     ) -> Decimal | None:
         base_asset = self._instrument.base_asset
@@ -56,10 +56,10 @@ class PaperExecutor:
         base_balance = self._balances_by_asset[base_asset]
         quote_balance = self._balances_by_asset[quote_asset]
 
-        if quote_balance.free < order_intent.max_quote:
+        if quote_balance.free < order_intent.max_quote_quantity:
             return None
 
-        quantity = order_intent.max_quote / execution_price
+        quantity = order_intent.max_quote_quantity / execution_price
 
         self._balances_by_asset[base_asset] = replace(
             base_balance,
@@ -67,14 +67,14 @@ class PaperExecutor:
         )
         self._balances_by_asset[quote_asset] = replace(
             quote_balance,
-            free=quote_balance.free - order_intent.max_quote,
+            free=quote_balance.free - order_intent.max_quote_quantity,
         )
 
         return quantity
 
     def _try_settle_market_sell(
         self,
-        order_intent: MarketSell,
+        order_intent: MarketSellIntent,
         execution_price: Decimal,
     ) -> Decimal | None:
         base_asset = self._instrument.base_asset
@@ -83,55 +83,55 @@ class PaperExecutor:
         base_balance = self._balances_by_asset[base_asset]
         quote_balance = self._balances_by_asset[quote_asset]
 
-        if base_balance.free < order_intent.max_base:
+        if base_balance.free < order_intent.max_base_quantity:
             return None
 
-        quote_quantity = order_intent.max_base * execution_price
+        quote_quantity = order_intent.max_base_quantity * execution_price
 
         self._balances_by_asset[base_asset] = replace(
             base_balance,
-            free=base_balance.free - order_intent.max_base,
+            free=base_balance.free - order_intent.max_base_quantity,
         )
         self._balances_by_asset[quote_asset] = replace(
             quote_balance,
             free=quote_balance.free + quote_quantity,
         )
 
-        return order_intent.max_base
+        return order_intent.max_base_quantity
 
-    def _try_reserve_limit_buy(self, order_intent: LimitBuy) -> Decimal | None:
+    def _try_reserve_limit_buy(self, order_intent: LimitBuyIntent) -> Decimal | None:
         quote_asset = self._instrument.quote_asset
 
         quote_balance = self._balances_by_asset[quote_asset]
 
-        if quote_balance.free < order_intent.max_quote:
+        if quote_balance.free < order_intent.max_quote_quantity:
             return None
 
-        quantity = order_intent.max_quote / order_intent.max_price
+        quantity = order_intent.max_quote_quantity / order_intent.max_price
 
         self._balances_by_asset[quote_asset] = replace(
             quote_balance,
-            free=quote_balance.free - order_intent.max_quote,
-            locked=quote_balance.locked + order_intent.max_quote,
+            free=quote_balance.free - order_intent.max_quote_quantity,
+            locked=quote_balance.locked + order_intent.max_quote_quantity,
         )
 
         return quantity
 
-    def _try_reserve_limit_sell(self, order_intent: LimitSell) -> Decimal | None:
+    def _try_reserve_limit_sell(self, order_intent: LimitSellIntent) -> Decimal | None:
         base_asset = self._instrument.base_asset
 
         base_balance = self._balances_by_asset[base_asset]
 
-        if base_balance.free < order_intent.max_base:
+        if base_balance.free < order_intent.max_base_quantity:
             return None
 
         self._balances_by_asset[base_asset] = replace(
             base_balance,
-            free=base_balance.free - order_intent.max_base,
-            locked=base_balance.locked + order_intent.max_base,
+            free=base_balance.free - order_intent.max_base_quantity,
+            locked=base_balance.locked + order_intent.max_base_quantity,
         )
 
-        return order_intent.max_base
+        return order_intent.max_base_quantity
 
     def _settle_limit_order(self, order: Order) -> None:
         if order.price is None:
@@ -246,7 +246,7 @@ class PaperExecutor:
     async def place_order(self, order_intent: OrderIntent) -> Order:
         order_id = str(self._next_order_id)
 
-        if isinstance(order_intent, MarketBuy):
+        if isinstance(order_intent, MarketBuyIntent):
             execution_price = self._get_current_kline().close
             quantity = self._try_settle_market_buy(order_intent, execution_price)
 
@@ -264,7 +264,7 @@ class PaperExecutor:
                 average_fill_price=execution_price,
             )
 
-        elif isinstance(order_intent, MarketSell):
+        elif isinstance(order_intent, MarketSellIntent):
             execution_price = self._get_current_kline().close
             quantity = self._try_settle_market_sell(order_intent, execution_price)
 
@@ -282,7 +282,7 @@ class PaperExecutor:
                 average_fill_price=execution_price,
             )
 
-        elif isinstance(order_intent, LimitBuy):
+        elif isinstance(order_intent, LimitBuyIntent):
             quantity = self._try_reserve_limit_buy(order_intent)
 
             if quantity is None:
@@ -299,7 +299,7 @@ class PaperExecutor:
                 average_fill_price=None,
             )
 
-        elif isinstance(order_intent, LimitSell):
+        elif isinstance(order_intent, LimitSellIntent):
             quantity = self._try_reserve_limit_sell(order_intent)
 
             if quantity is None:

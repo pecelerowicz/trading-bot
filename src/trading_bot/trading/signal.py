@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from enum import Enum
 
-from trading_bot.models.order import MarketBuy, MarketSell, OrderIntent
+from trading_bot.models.order import MarketBuyIntent, MarketSellIntent, OrderIntent
 
 
 class SignalType(Enum):
@@ -28,7 +28,7 @@ class StrategySignal:
             raise ValueError("Open signal cannot cancel orders")
 
         if self.signal_type == SignalType.CLOSE and any(
-            not isinstance(order_intent, (MarketBuy, MarketSell))
+            not isinstance(order_intent, (MarketBuyIntent, MarketSellIntent))
             for order_intent in self.order_intents
         ):
             raise ValueError("Close signal supports only MARKET orders")

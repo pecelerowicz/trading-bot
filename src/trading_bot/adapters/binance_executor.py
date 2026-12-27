@@ -22,10 +22,10 @@ from trading_bot.models.execution_rules import ExecutionRules
 from trading_bot.models.instrument import Instrument
 from trading_bot.models.kline_event import KlineEvent
 from trading_bot.models.order import (
-    LimitBuy,
-    LimitSell,
-    MarketBuy,
-    MarketSell,
+    LimitBuyIntent,
+    LimitSellIntent,
+    MarketBuyIntent,
+    MarketSellIntent,
     Order,
     OrderIntent,
     OrderStatus,
@@ -107,26 +107,26 @@ class BinanceExecutor:
             ) from error
 
     def _build_order_parameters(self, order_intent: OrderIntent) -> dict[str, Any]:
-        if isinstance(order_intent, MarketBuy):
+        if isinstance(order_intent, MarketBuyIntent):
             return {
                 "symbol": self._instrument.symbol,
                 "side": "BUY",
                 "type": "MARKET",
-                "quoteOrderQty": str(order_intent.max_quote),
+                "quoteOrderQty": str(order_intent.max_quote_quantity),
                 "newOrderRespType": "RESULT",
             }
 
-        if isinstance(order_intent, MarketSell):
+        if isinstance(order_intent, MarketSellIntent):
             return {
                 "symbol": self._instrument.symbol,
                 "side": "SELL",
                 "type": "MARKET",
-                "quantity": str(order_intent.max_base),
+                "quantity": str(order_intent.max_base_quantity),
                 "newOrderRespType": "RESULT",
             }
 
-        if isinstance(order_intent, LimitBuy):
-            quantity = order_intent.max_quote / order_intent.max_price
+        if isinstance(order_intent, LimitBuyIntent):
+            quantity = order_intent.max_quote_quantity / order_intent.max_price
 
             return {
                 "symbol": self._instrument.symbol,
@@ -138,12 +138,12 @@ class BinanceExecutor:
                 "newOrderRespType": "RESULT",
             }
 
-        if isinstance(order_intent, LimitSell):
+        if isinstance(order_intent, LimitSellIntent):
             return {
                 "symbol": self._instrument.symbol,
                 "side": "SELL",
                 "type": "LIMIT",
-                "quantity": str(order_intent.max_base),
+                "quantity": str(order_intent.max_base_quantity),
                 "timeInForce": "GTC",
                 "price": str(order_intent.min_price),
                 "newOrderRespType": "RESULT",

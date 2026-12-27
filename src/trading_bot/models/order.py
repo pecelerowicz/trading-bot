@@ -10,11 +10,11 @@ OrderType = Literal["MARKET", "LIMIT"]
 
 @dataclass(frozen=True)
 class LimitBuyIntent:
-    max_quote: Decimal
+    max_quote_quantity: Decimal
     max_price: Decimal
 
     def __post_init__(self) -> None:
-        if self.max_quote <= Decimal("0"):
+        if self.max_quote_quantity <= Decimal("0"):
             raise InvalidOrderIntentError("Maximum quote quantity must be positive")
 
         if self.max_price <= Decimal("0"):
@@ -23,11 +23,11 @@ class LimitBuyIntent:
 
 @dataclass(frozen=True)
 class LimitSellIntent:
-    max_base: Decimal
+    max_base_quantity: Decimal
     min_price: Decimal
 
     def __post_init__(self) -> None:
-        if self.max_base <= Decimal("0"):
+        if self.max_base_quantity <= Decimal("0"):
             raise InvalidOrderIntentError("Maximum base quantity must be positive")
 
         if self.min_price <= Decimal("0"):
@@ -36,19 +36,19 @@ class LimitSellIntent:
 
 @dataclass(frozen=True)
 class MarketBuyIntent:
-    max_quote: Decimal
+    max_quote_quantity: Decimal
 
     def __post_init__(self) -> None:
-        if self.max_quote <= Decimal("0"):
+        if self.max_quote_quantity <= Decimal("0"):
             raise InvalidOrderIntentError("Maximum quote quantity must be positive")
 
 
 @dataclass(frozen=True)
 class MarketSellIntent:
-    max_base: Decimal
+    max_base_quantity: Decimal
 
     def __post_init__(self) -> None:
-        if self.max_base <= Decimal("0"):
+        if self.max_base_quantity <= Decimal("0"):
             raise InvalidOrderIntentError("Maximum base quantity must be positive")
 
 
@@ -57,12 +57,12 @@ OrderIntent: TypeAlias = LimitBuyIntent | LimitSellIntent | MarketBuyIntent | Ma
 
 @dataclass(frozen=True)
 class LimitBuyRequest:
-    quantity: Decimal
+    base_quantity: Decimal
     price: Decimal
 
     def __post_init__(self) -> None:
-        if not self.quantity.is_finite() or self.quantity <= Decimal("0"):
-            raise InvalidOrderRequestError("Quantity must be finite and positive")
+        if not self.base_quantity.is_finite() or self.base_quantity <= Decimal("0"):
+            raise InvalidOrderRequestError("Base quantity must be finite and positive")
 
         if not self.price.is_finite() or self.price <= Decimal("0"):
             raise InvalidOrderRequestError("Price must be finite and positive")
@@ -70,12 +70,12 @@ class LimitBuyRequest:
 
 @dataclass(frozen=True)
 class LimitSellRequest:
-    quantity: Decimal
+    base_quantity: Decimal
     price: Decimal
 
     def __post_init__(self) -> None:
-        if not self.quantity.is_finite() or self.quantity <= Decimal("0"):
-            raise InvalidOrderRequestError("Quantity must be finite and positive")
+        if not self.base_quantity.is_finite() or self.base_quantity <= Decimal("0"):
+            raise InvalidOrderRequestError("Base quantity must be finite and positive")
 
         if not self.price.is_finite() or self.price <= Decimal("0"):
             raise InvalidOrderRequestError("Price must be finite and positive")
@@ -92,11 +92,11 @@ class MarketBuyRequest:
 
 @dataclass(frozen=True)
 class MarketSellRequest:
-    quantity: Decimal
+    base_quantity: Decimal
 
     def __post_init__(self) -> None:
-        if not self.quantity.is_finite() or self.quantity <= Decimal("0"):
-            raise InvalidOrderRequestError("Quantity must be finite and positive")
+        if not self.base_quantity.is_finite() or self.base_quantity <= Decimal("0"):
+            raise InvalidOrderRequestError("Base quantity must be finite and positive")
 
 
 OrderRequest: TypeAlias = LimitBuyRequest | LimitSellRequest | MarketBuyRequest | MarketSellRequest

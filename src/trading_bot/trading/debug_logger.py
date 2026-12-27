@@ -2,7 +2,7 @@ from decimal import Decimal
 
 from trading_bot.models.execution import Execution
 from trading_bot.models.kline_event import KlineEvent
-from trading_bot.models.order import LimitBuy, LimitSell, MarketBuy, MarketSell, Order, OrderIntent
+from trading_bot.models.order import LimitBuyIntent, LimitSellIntent, MarketBuyIntent, MarketSellIntent, Order, OrderIntent
 
 
 class TradingDebugLogger:
@@ -141,23 +141,23 @@ class TradingDebugLogger:
         )
 
     def _order_intent_log_parts(self, order_intent: OrderIntent) -> tuple[str, str]:
-        if isinstance(order_intent, LimitBuy):
+        if isinstance(order_intent, LimitBuyIntent):
             return (
                 "BUY LIMIT",
-                f"max_quote={order_intent.max_quote} | max_price={order_intent.max_price:.4f}",
+                f"max_quote_quantity={order_intent.max_quote_quantity} | max_price={order_intent.max_price:.4f}",
             )
 
-        if isinstance(order_intent, LimitSell):
+        if isinstance(order_intent, LimitSellIntent):
             return (
                 "SELL LIMIT",
-                f"max_base={order_intent.max_base} | min_price={order_intent.min_price:.4f}",
+                f"max_base_quantity={order_intent.max_base_quantity} | min_price={order_intent.min_price:.4f}",
             )
 
-        if isinstance(order_intent, MarketBuy):
-            return "BUY MARKET", f"max_quote={order_intent.max_quote}"
+        if isinstance(order_intent, MarketBuyIntent):
+            return "BUY MARKET", f"max_quote_quantity={order_intent.max_quote_quantity}"
 
-        if isinstance(order_intent, MarketSell):
-            return "SELL MARKET", f"max_base={order_intent.max_base}"
+        if isinstance(order_intent, MarketSellIntent):
+            return "SELL MARKET", f"max_base_quantity={order_intent.max_base_quantity}"
 
         raise TypeError(f"Unsupported order intent: {type(order_intent).__name__}")
 
