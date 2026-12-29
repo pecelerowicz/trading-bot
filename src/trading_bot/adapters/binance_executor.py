@@ -221,6 +221,9 @@ class BinanceExecutor:
 
         average_fill_price = None
         if filled_quantity > Decimal("0"):
+            if not filled_quote_quantity.is_finite() or filled_quote_quantity <= Decimal("0"):
+                raise ValueError("Missing or invalid Binance filled quote quantity")
+
             average_fill_price = filled_quote_quantity / filled_quantity
 
         order_type = raw_order["type"]
@@ -243,6 +246,7 @@ class BinanceExecutor:
                 filled_quantity=filled_quantity,
             ),
             filled_quantity=filled_quantity,
+            filled_quote_quantity=filled_quote_quantity,
             average_fill_price=average_fill_price,
         )
 

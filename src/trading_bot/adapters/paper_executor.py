@@ -51,7 +51,7 @@ class PaperExecutor:
         self,
         order_request: MarketBuyRequest,
         execution_price: Decimal,
-    ) -> Decimal | None:
+    ) -> tuple[Decimal, Decimal] | None:
         base_asset = self._instrument.base_asset
         quote_asset = self._instrument.quote_asset
 
@@ -81,13 +81,13 @@ class PaperExecutor:
             free=exact_subtract(quote_balance.free, quote_quantity),
         )
 
-        return quantity
+        return quantity, quote_quantity
 
     def _try_settle_market_sell(
         self,
         order_request: MarketSellRequest,
         execution_price: Decimal,
-    ) -> Decimal | None:
+    ) -> tuple[Decimal, Decimal] | None:
         base_asset = self._instrument.base_asset
         quote_asset = self._instrument.quote_asset
 
@@ -108,7 +108,7 @@ class PaperExecutor:
             free=exact_add(quote_balance.free, quote_quantity),
         )
 
-        return order_request.base_quantity
+        return order_request.base_quantity, quote_quantity
 
     def _try_reserve_limit_buy(self, order_request: LimitBuyRequest) -> Decimal | None:
         quote_asset = self._instrument.quote_asset
@@ -144,7 +144,7 @@ class PaperExecutor:
 
         return order_request.base_quantity
 
-    def _settle_limit_order(self, order: Order) -> None:
+    def _settle_limit_order(self, order: Order) -> Decimal:
         if order.price is None:
             raise RuntimeError(f"Limit order {order.order_id} has no price")
 
@@ -184,6 +184,8 @@ class PaperExecutor:
 
         self._balances_by_asset[base_asset] = updated_base_balance
         self._balances_by_asset[quote_asset] = updated_quote_balance
+
+        return quote_quantity
 
     def _release_limit_order(self, order: Order) -> None:
         if order.price is None:
@@ -237,12 +239,13 @@ class PaperExecutor:
             if not (buy_filled or sell_filled):
                 continue
 
-            self._settle_limit_order(order)
+            quote_quantity = self._settle_limit_order(order)
 
             updated_order = replace(
                 order,
                 status="FILLED",
                 filled_quantity=order.quantity,
+                filled_quote_quantity=quote_quantity,
                 average_fill_price=order.price,
             )
 
@@ -259,10 +262,12 @@ class PaperExecutor:
 
         if isinstance(order_request, MarketBuyRequest):
             execution_price = self._get_current_kline().close
-            quantity = self._try_settle_market_buy(order_request, execution_price)
+            settlement = self._try_settle_market_buy(order_request, execution_price)
 
-            if quantity is None:
+            if settlement is None:
                 raise OrderPlacementRejectedError("Insufficient balance for market order")
+
+            quantity, quote_quantity = settlement
 
             order = Order(
                 order_id=order_id,
@@ -272,15 +277,18 @@ class PaperExecutor:
                 price=None,
                 status="FILLED",
                 filled_quantity=quantity,
+                filled_quote_quantity=quote_quantity,
                 average_fill_price=execution_price,
             )
 
         elif isinstance(order_request, MarketSellRequest):
             execution_price = self._get_current_kline().close
-            quantity = self._try_settle_market_sell(order_request, execution_price)
+            settlement = self._try_settle_market_sell(order_request, execution_price)
 
-            if quantity is None:
+            if settlement is None:
                 raise OrderPlacementRejectedError("Insufficient balance for market order")
+
+            quantity, quote_quantity = settlement
 
             order = Order(
                 order_id=order_id,
@@ -290,6 +298,7 @@ class PaperExecutor:
                 price=None,
                 status="FILLED",
                 filled_quantity=quantity,
+                filled_quote_quantity=quote_quantity,
                 average_fill_price=execution_price,
             )
 

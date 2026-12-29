@@ -113,4 +113,5 @@ class Order:
     price: Decimal | None
     status: OrderStatus
     filled_quantity: Decimal = Decimal("0.0")
+    filled_quote_quantity: Decimal = Decimal("0.0")
     average_fill_price: Decimal | None = None
