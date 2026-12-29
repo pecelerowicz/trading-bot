@@ -9,6 +9,7 @@ from trading_bot.models.kline_event import KlineEvent
 from trading_bot.trading.debug_logger import TradingDebugLogger
 from trading_bot.models.order import LimitBuyRequest, LimitSellRequest, MarketBuyRequest, MarketSellRequest, Order, OrderRequest
 from trading_bot.trading.granularity import calculate_base_quantity
+from trading_bot.utils.decimal_arithmetic import exact_add, exact_multiply, exact_subtract
 
 
 # TODO: Extract account settlement if fees, partial fills, or multiple instruments make this class grow further.
@@ -69,15 +70,15 @@ class PaperExecutor:
         if quantity == Decimal("0"):
             raise OrderPlacementRejectedError("Market buy budget is below the quantity step")
 
-        quote_quantity = quantity * execution_price
+        quote_quantity = exact_multiply(quantity, execution_price)
 
         self._balances_by_asset[base_asset] = replace(
             base_balance,
-            free=base_balance.free + quantity,
+            free=exact_add(base_balance.free, quantity),
         )
         self._balances_by_asset[quote_asset] = replace(
             quote_balance,
-            free=quote_balance.free - quote_quantity,
+            free=exact_subtract(quote_balance.free, quote_quantity),
         )
 
         return quantity
@@ -96,15 +97,15 @@ class PaperExecutor:
         if base_balance.free < order_request.base_quantity:
             return None
 
-        quote_quantity = order_request.base_quantity * execution_price
+        quote_quantity = exact_multiply(order_request.base_quantity, execution_price)
 
         self._balances_by_asset[base_asset] = replace(
             base_balance,
-            free=base_balance.free - order_request.base_quantity,
+            free=exact_subtract(base_balance.free, order_request.base_quantity),
         )
         self._balances_by_asset[quote_asset] = replace(
             quote_balance,
-            free=quote_balance.free + quote_quantity,
+            free=exact_add(quote_balance.free, quote_quantity),
         )
 
         return order_request.base_quantity
@@ -114,15 +115,15 @@ class PaperExecutor:
 
         quote_balance = self._balances_by_asset[quote_asset]
 
-        quote_quantity = order_request.base_quantity * order_request.price
+        quote_quantity = exact_multiply(order_request.base_quantity, order_request.price)
 
         if quote_balance.free < quote_quantity:
             return None
 
         self._balances_by_asset[quote_asset] = replace(
             quote_balance,
-            free=quote_balance.free - quote_quantity,
-            locked=quote_balance.locked + quote_quantity,
+            free=exact_subtract(quote_balance.free, quote_quantity),
+            locked=exact_add(quote_balance.locked, quote_quantity),
         )
 
         return order_request.base_quantity
@@ -137,8 +138,8 @@ class PaperExecutor:
 
         self._balances_by_asset[base_asset] = replace(
             base_balance,
-            free=base_balance.free - order_request.base_quantity,
-            locked=base_balance.locked + order_request.base_quantity,
+            free=exact_subtract(base_balance.free, order_request.base_quantity),
+            locked=exact_add(base_balance.locked, order_request.base_quantity),
         )
 
         return order_request.base_quantity
@@ -154,28 +155,28 @@ class PaperExecutor:
         quote_balance = self._balances_by_asset[quote_asset]
 
         quantity = order.quantity
-        quote_quantity = quantity * order.price
+        quote_quantity = exact_multiply(quantity, order.price)
 
         if order.side == "BUY":
             updated_base_balance = replace(
                 base_balance,
-                free=base_balance.free + quantity,
+                free=exact_add(base_balance.free, quantity),
             )
 
             updated_quote_balance = replace(
                 quote_balance,
-                locked=quote_balance.locked - quote_quantity,
+                locked=exact_subtract(quote_balance.locked, quote_quantity),
             )
 
         elif order.side == "SELL":
             updated_base_balance = replace(
                 base_balance,
-                locked=base_balance.locked - quantity,
+                locked=exact_subtract(base_balance.locked, quantity),
             )
 
             updated_quote_balance = replace(
                 quote_balance,
-                free=quote_balance.free + quote_quantity,
+                free=exact_add(quote_balance.free, quote_quantity),
             )
 
         else:
@@ -195,13 +196,13 @@ class PaperExecutor:
         quote_balance = self._balances_by_asset[quote_asset]
 
         quantity = order.quantity
-        quote_quantity = quantity * order.price
+        quote_quantity = exact_multiply(quantity, order.price)
 
         if order.side == "BUY":
             updated_quote_balance = replace(
                 quote_balance,
-                free=quote_balance.free + quote_quantity,
-                locked=quote_balance.locked - quote_quantity,
+                free=exact_add(quote_balance.free, quote_quantity),
+                locked=exact_subtract(quote_balance.locked, quote_quantity),
             )
 
             self._balances_by_asset[quote_asset] = updated_quote_balance
@@ -210,8 +211,8 @@ class PaperExecutor:
         if order.side == "SELL":
             updated_base_balance = replace(
                 base_balance,
-                free=base_balance.free + quantity,
-                locked=base_balance.locked - quantity,
+                free=exact_add(base_balance.free, quantity),
+                locked=exact_subtract(base_balance.locked, quantity),
             )
 
             self._balances_by_asset[base_asset] = updated_base_balance

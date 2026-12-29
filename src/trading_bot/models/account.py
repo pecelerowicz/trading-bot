@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 from decimal import Decimal
 
+from trading_bot.utils.decimal_arithmetic import exact_add
+
 
 @dataclass(frozen=True)
 class AssetBalance:
@@ -10,7 +12,7 @@ class AssetBalance:
 
     @property
     def total(self) -> Decimal:
-        return self.free + self.locked
+        return exact_add(self.free, self.locked)
 
 
 @dataclass(frozen=True)
