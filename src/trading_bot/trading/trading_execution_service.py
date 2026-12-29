@@ -1,4 +1,5 @@
 from trading_bot.errors import (
+    InvalidOrderRequestError,
     OrderCancellationOutcomeUnknownError,
     OrderCancellationRejectedError,
     OrderNotFoundError,
@@ -17,6 +18,7 @@ from trading_bot.models.kline_event import KlineEvent
 from trading_bot.models.order import Order, OrderIntent
 from trading_bot.ports.executor import Executor
 from trading_bot.trading.debug_logger import TradingDebugLogger
+from trading_bot.trading.order_normalization import normalize_order_intent
 from trading_bot.trading.signal import StrategySignal
 
 
@@ -91,11 +93,22 @@ class TradingExecutionService:
 
     async def _execute_placement(self, order_intent: OrderIntent) -> Placement:
         try:
-            order = await self.executor.place_order(order_intent)
+            order_request = normalize_order_intent(order_intent, self.executor.get_execution_rules())
+
+        except InvalidOrderRequestError as error:
+            return Placement(
+                order_intent=order_intent,
+                status="FAILURE",
+                error_message=str(error),
+            )
+
+        try:
+            order = await self.executor.place_order(order_request)
 
         except OrderPlacementRejectedError as error:
             return Placement(
                 order_intent=order_intent,
+                order_request=order_request,
                 status="FAILURE",
                 error_message=str(error),
             )
@@ -103,11 +116,17 @@ class TradingExecutionService:
         except OrderPlacementOutcomeUnknownError as error:
             return Placement(
                 order_intent=order_intent,
+                order_request=order_request,
                 status="UNKNOWN",
                 error_message=str(error),
             )
 
-        return Placement(order_intent=order_intent, status=self._placement_status(order), order=order)
+        return Placement(
+            order_intent=order_intent,
+            order_request=order_request,
+            status=self._placement_status(order),
+            order=order,
+        )
 
     def _placement_status(self, order: Order) -> OperationStatus:
         if order.order_type == "MARKET":

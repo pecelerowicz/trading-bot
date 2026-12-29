@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Literal
 
-from trading_bot.models.order import Order, OrderIntent
+from trading_bot.models.order import Order, OrderIntent, OrderRequest
 
 
 # SUCCESS:
@@ -41,6 +41,7 @@ class Cancellation(Operation):
 @dataclass(frozen=True, kw_only=True)
 class Placement(Operation):
     order_intent: OrderIntent
+    order_request: OrderRequest | None = None
     error_message: str | None = None
 
 

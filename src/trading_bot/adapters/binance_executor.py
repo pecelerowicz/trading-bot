@@ -22,12 +22,12 @@ from trading_bot.models.execution_rules import ExecutionRules
 from trading_bot.models.instrument import Instrument
 from trading_bot.models.kline_event import KlineEvent
 from trading_bot.models.order import (
-    LimitBuyIntent,
-    LimitSellIntent,
-    MarketBuyIntent,
-    MarketSellIntent,
+    LimitBuyRequest,
+    LimitSellRequest,
+    MarketBuyRequest,
+    MarketSellRequest,
     Order,
-    OrderIntent,
+    OrderRequest,
     OrderStatus,
 )
 
@@ -83,8 +83,8 @@ class BinanceExecutor:
     def get_execution_rules(self) -> ExecutionRules:
         return self._execution_rules
 
-    async def place_order(self, order_intent: OrderIntent) -> Order:
-        order_parameters = self._build_order_parameters(order_intent)
+    async def place_order(self, order_request: OrderRequest) -> Order:
+        order_parameters = self._build_order_parameters(order_request)
 
         try:
             raw_order = await self._client.create_order(**order_parameters)
@@ -106,50 +106,48 @@ class BinanceExecutor:
                 "Invalid Binance response while placing order"
             ) from error
 
-    def _build_order_parameters(self, order_intent: OrderIntent) -> dict[str, Any]:
-        if isinstance(order_intent, MarketBuyIntent):
+    def _build_order_parameters(self, order_request: OrderRequest) -> dict[str, Any]:
+        if isinstance(order_request, MarketBuyRequest):
             return {
                 "symbol": self._instrument.symbol,
                 "side": "BUY",
                 "type": "MARKET",
-                "quoteOrderQty": str(order_intent.max_quote_quantity),
+                "quoteOrderQty": format(order_request.quote_quantity, "f"),
                 "newOrderRespType": "RESULT",
             }
 
-        if isinstance(order_intent, MarketSellIntent):
+        if isinstance(order_request, MarketSellRequest):
             return {
                 "symbol": self._instrument.symbol,
                 "side": "SELL",
                 "type": "MARKET",
-                "quantity": str(order_intent.max_base_quantity),
+                "quantity": format(order_request.base_quantity, "f"),
                 "newOrderRespType": "RESULT",
             }
 
-        if isinstance(order_intent, LimitBuyIntent):
-            quantity = order_intent.max_quote_quantity / order_intent.max_price
-
+        if isinstance(order_request, LimitBuyRequest):
             return {
                 "symbol": self._instrument.symbol,
                 "side": "BUY",
                 "type": "LIMIT",
-                "quantity": str(quantity),
+                "quantity": format(order_request.base_quantity, "f"),
                 "timeInForce": "GTC",
-                "price": str(order_intent.max_price),
+                "price": format(order_request.price, "f"),
                 "newOrderRespType": "RESULT",
             }
 
-        if isinstance(order_intent, LimitSellIntent):
+        if isinstance(order_request, LimitSellRequest):
             return {
                 "symbol": self._instrument.symbol,
                 "side": "SELL",
                 "type": "LIMIT",
-                "quantity": str(order_intent.max_base_quantity),
+                "quantity": format(order_request.base_quantity, "f"),
                 "timeInForce": "GTC",
-                "price": str(order_intent.min_price),
+                "price": format(order_request.price, "f"),
                 "newOrderRespType": "RESULT",
             }
 
-        raise TypeError(f"Unsupported order intent: {type(order_intent).__name__}")
+        raise TypeError(f"Unsupported order request: {type(order_request).__name__}")
 
     async def get_order(self, order_id: str) -> Order:
         binance_order_id = int(order_id)

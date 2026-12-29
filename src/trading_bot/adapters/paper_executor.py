@@ -7,7 +7,8 @@ from trading_bot.models.execution_rules import ExecutionRules
 from trading_bot.models.instrument import Instrument
 from trading_bot.models.kline_event import KlineEvent
 from trading_bot.trading.debug_logger import TradingDebugLogger
-from trading_bot.models.order import LimitBuyIntent, LimitSellIntent, MarketBuyIntent, MarketSellIntent, Order, OrderIntent
+from trading_bot.models.order import LimitBuyRequest, LimitSellRequest, MarketBuyRequest, MarketSellRequest, Order, OrderRequest
+from trading_bot.trading.granularity import calculate_base_quantity
 
 
 # TODO: Extract account settlement if fees, partial fills, or multiple instruments make this class grow further.
@@ -47,7 +48,7 @@ class PaperExecutor:
 
     def _try_settle_market_buy(
         self,
-        order_intent: MarketBuyIntent,
+        order_request: MarketBuyRequest,
         execution_price: Decimal,
     ) -> Decimal | None:
         base_asset = self._instrument.base_asset
@@ -56,10 +57,19 @@ class PaperExecutor:
         base_balance = self._balances_by_asset[base_asset]
         quote_balance = self._balances_by_asset[quote_asset]
 
-        if quote_balance.free < order_intent.max_quote_quantity:
+        if quote_balance.free < order_request.quote_quantity:
             return None
 
-        quantity = order_intent.max_quote_quantity / execution_price
+        quantity = calculate_base_quantity(
+            order_request.quote_quantity,
+            execution_price,
+            self._execution_rules.market_base_step,
+        )
+
+        if quantity == Decimal("0"):
+            raise OrderPlacementRejectedError("Market buy budget is below the quantity step")
+
+        quote_quantity = quantity * execution_price
 
         self._balances_by_asset[base_asset] = replace(
             base_balance,
@@ -67,14 +77,14 @@ class PaperExecutor:
         )
         self._balances_by_asset[quote_asset] = replace(
             quote_balance,
-            free=quote_balance.free - order_intent.max_quote_quantity,
+            free=quote_balance.free - quote_quantity,
         )
 
         return quantity
 
     def _try_settle_market_sell(
         self,
-        order_intent: MarketSellIntent,
+        order_request: MarketSellRequest,
         execution_price: Decimal,
     ) -> Decimal | None:
         base_asset = self._instrument.base_asset
@@ -83,55 +93,55 @@ class PaperExecutor:
         base_balance = self._balances_by_asset[base_asset]
         quote_balance = self._balances_by_asset[quote_asset]
 
-        if base_balance.free < order_intent.max_base_quantity:
+        if base_balance.free < order_request.base_quantity:
             return None
 
-        quote_quantity = order_intent.max_base_quantity * execution_price
+        quote_quantity = order_request.base_quantity * execution_price
 
         self._balances_by_asset[base_asset] = replace(
             base_balance,
-            free=base_balance.free - order_intent.max_base_quantity,
+            free=base_balance.free - order_request.base_quantity,
         )
         self._balances_by_asset[quote_asset] = replace(
             quote_balance,
             free=quote_balance.free + quote_quantity,
         )
 
-        return order_intent.max_base_quantity
+        return order_request.base_quantity
 
-    def _try_reserve_limit_buy(self, order_intent: LimitBuyIntent) -> Decimal | None:
+    def _try_reserve_limit_buy(self, order_request: LimitBuyRequest) -> Decimal | None:
         quote_asset = self._instrument.quote_asset
 
         quote_balance = self._balances_by_asset[quote_asset]
 
-        if quote_balance.free < order_intent.max_quote_quantity:
-            return None
+        quote_quantity = order_request.base_quantity * order_request.price
 
-        quantity = order_intent.max_quote_quantity / order_intent.max_price
+        if quote_balance.free < quote_quantity:
+            return None
 
         self._balances_by_asset[quote_asset] = replace(
             quote_balance,
-            free=quote_balance.free - order_intent.max_quote_quantity,
-            locked=quote_balance.locked + order_intent.max_quote_quantity,
+            free=quote_balance.free - quote_quantity,
+            locked=quote_balance.locked + quote_quantity,
         )
 
-        return quantity
+        return order_request.base_quantity
 
-    def _try_reserve_limit_sell(self, order_intent: LimitSellIntent) -> Decimal | None:
+    def _try_reserve_limit_sell(self, order_request: LimitSellRequest) -> Decimal | None:
         base_asset = self._instrument.base_asset
 
         base_balance = self._balances_by_asset[base_asset]
 
-        if base_balance.free < order_intent.max_base_quantity:
+        if base_balance.free < order_request.base_quantity:
             return None
 
         self._balances_by_asset[base_asset] = replace(
             base_balance,
-            free=base_balance.free - order_intent.max_base_quantity,
-            locked=base_balance.locked + order_intent.max_base_quantity,
+            free=base_balance.free - order_request.base_quantity,
+            locked=base_balance.locked + order_request.base_quantity,
         )
 
-        return order_intent.max_base_quantity
+        return order_request.base_quantity
 
     def _settle_limit_order(self, order: Order) -> None:
         if order.price is None:
@@ -243,12 +253,12 @@ class PaperExecutor:
     def get_execution_rules(self) -> ExecutionRules:
         return self._execution_rules
 
-    async def place_order(self, order_intent: OrderIntent) -> Order:
+    async def place_order(self, order_request: OrderRequest) -> Order:
         order_id = str(self._next_order_id)
 
-        if isinstance(order_intent, MarketBuyIntent):
+        if isinstance(order_request, MarketBuyRequest):
             execution_price = self._get_current_kline().close
-            quantity = self._try_settle_market_buy(order_intent, execution_price)
+            quantity = self._try_settle_market_buy(order_request, execution_price)
 
             if quantity is None:
                 raise OrderPlacementRejectedError("Insufficient balance for market order")
@@ -264,9 +274,9 @@ class PaperExecutor:
                 average_fill_price=execution_price,
             )
 
-        elif isinstance(order_intent, MarketSellIntent):
+        elif isinstance(order_request, MarketSellRequest):
             execution_price = self._get_current_kline().close
-            quantity = self._try_settle_market_sell(order_intent, execution_price)
+            quantity = self._try_settle_market_sell(order_request, execution_price)
 
             if quantity is None:
                 raise OrderPlacementRejectedError("Insufficient balance for market order")
@@ -282,8 +292,8 @@ class PaperExecutor:
                 average_fill_price=execution_price,
             )
 
-        elif isinstance(order_intent, LimitBuyIntent):
-            quantity = self._try_reserve_limit_buy(order_intent)
+        elif isinstance(order_request, LimitBuyRequest):
+            quantity = self._try_reserve_limit_buy(order_request)
 
             if quantity is None:
                 raise OrderPlacementRejectedError("Limit order was not accepted")
@@ -293,14 +303,14 @@ class PaperExecutor:
                 side="BUY",
                 order_type="LIMIT",
                 quantity=quantity,
-                price=order_intent.max_price,
+                price=order_request.price,
                 status="NEW",
                 filled_quantity=Decimal("0.0"),
                 average_fill_price=None,
             )
 
-        elif isinstance(order_intent, LimitSellIntent):
-            quantity = self._try_reserve_limit_sell(order_intent)
+        elif isinstance(order_request, LimitSellRequest):
+            quantity = self._try_reserve_limit_sell(order_request)
 
             if quantity is None:
                 raise OrderPlacementRejectedError("Limit order was not accepted")
@@ -310,14 +320,14 @@ class PaperExecutor:
                 side="SELL",
                 order_type="LIMIT",
                 quantity=quantity,
-                price=order_intent.min_price,
+                price=order_request.price,
                 status="NEW",
                 filled_quantity=Decimal("0.0"),
                 average_fill_price=None,
             )
 
         else:
-            raise TypeError(f"Unsupported order intent: {type(order_intent).__name__}")
+            raise TypeError(f"Unsupported order request: {type(order_request).__name__}")
 
         self._next_order_id += 1
         self._orders_by_id[order_id] = order

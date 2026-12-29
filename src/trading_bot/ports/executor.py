@@ -3,7 +3,7 @@ from typing import Protocol
 from trading_bot.models.account import AccountSnapshot
 from trading_bot.models.execution_rules import ExecutionRules
 from trading_bot.models.kline_event import KlineEvent
-from trading_bot.models.order import Order, OrderIntent
+from trading_bot.models.order import Order, OrderRequest
 
 class Executor(Protocol):
     # TODO: Revisit whether update_executor belongs in the common port after BinanceExecutor is implemented.
@@ -13,7 +13,7 @@ class Executor(Protocol):
     def get_execution_rules(self) -> ExecutionRules:
         ...
 
-    async def place_order(self, order_intent: OrderIntent) -> Order:
+    async def place_order(self, order_request: OrderRequest) -> Order:
         """
         Place a new order.
 
