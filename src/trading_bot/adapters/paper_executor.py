@@ -144,7 +144,7 @@ class PaperExecutor:
 
         return order_request.base_quantity
 
-    def _settle_limit_order(self, order: Order) -> Decimal:
+    def _settle_limit_order(self, order: Order) -> tuple[Decimal, Decimal]:
         if order.price is None:
             raise RuntimeError(f"Limit order {order.order_id} has no price")
 
@@ -154,7 +154,10 @@ class PaperExecutor:
         base_balance = self._balances_by_asset[base_asset]
         quote_balance = self._balances_by_asset[quote_asset]
 
-        quantity = order.quantity
+        quantity = order.base_quantity
+        if quantity is None:
+            raise RuntimeError(f"Limit order {order.order_id} has no base quantity")
+
         quote_quantity = exact_multiply(quantity, order.price)
 
         if order.side == "BUY":
@@ -185,7 +188,7 @@ class PaperExecutor:
         self._balances_by_asset[base_asset] = updated_base_balance
         self._balances_by_asset[quote_asset] = updated_quote_balance
 
-        return quote_quantity
+        return quantity, quote_quantity
 
     def _release_limit_order(self, order: Order) -> None:
         if order.price is None:
@@ -197,7 +200,10 @@ class PaperExecutor:
         base_balance = self._balances_by_asset[base_asset]
         quote_balance = self._balances_by_asset[quote_asset]
 
-        quantity = order.quantity
+        quantity = order.base_quantity
+        if quantity is None:
+            raise RuntimeError(f"Limit order {order.order_id} has no base quantity")
+
         quote_quantity = exact_multiply(quantity, order.price)
 
         if order.side == "BUY":
@@ -239,14 +245,13 @@ class PaperExecutor:
             if not (buy_filled or sell_filled):
                 continue
 
-            quote_quantity = self._settle_limit_order(order)
+            quantity, quote_quantity = self._settle_limit_order(order)
 
             updated_order = replace(
                 order,
                 status="FILLED",
-                filled_quantity=order.quantity,
+                filled_base_quantity=quantity,
                 filled_quote_quantity=quote_quantity,
-                average_fill_price=order.price,
             )
 
             self._orders_by_id[order_id] = updated_order
@@ -273,12 +278,12 @@ class PaperExecutor:
                 order_id=order_id,
                 side="BUY",
                 order_type="MARKET",
-                quantity=quantity,
                 price=None,
+                base_quantity=None,
+                quote_quantity=order_request.quote_quantity,
                 status="FILLED",
-                filled_quantity=quantity,
+                filled_base_quantity=quantity,
                 filled_quote_quantity=quote_quantity,
-                average_fill_price=execution_price,
             )
 
         elif isinstance(order_request, MarketSellRequest):
@@ -294,12 +299,12 @@ class PaperExecutor:
                 order_id=order_id,
                 side="SELL",
                 order_type="MARKET",
-                quantity=quantity,
                 price=None,
+                base_quantity=order_request.base_quantity,
+                quote_quantity=None,
                 status="FILLED",
-                filled_quantity=quantity,
+                filled_base_quantity=quantity,
                 filled_quote_quantity=quote_quantity,
-                average_fill_price=execution_price,
             )
 
         elif isinstance(order_request, LimitBuyRequest):
@@ -312,11 +317,10 @@ class PaperExecutor:
                 order_id=order_id,
                 side="BUY",
                 order_type="LIMIT",
-                quantity=quantity,
                 price=order_request.price,
+                base_quantity=quantity,
+                quote_quantity=None,
                 status="NEW",
-                filled_quantity=Decimal("0.0"),
-                average_fill_price=None,
             )
 
         elif isinstance(order_request, LimitSellRequest):
@@ -329,11 +333,10 @@ class PaperExecutor:
                 order_id=order_id,
                 side="SELL",
                 order_type="LIMIT",
-                quantity=quantity,
                 price=order_request.price,
+                base_quantity=quantity,
+                quote_quantity=None,
                 status="NEW",
-                filled_quantity=Decimal("0.0"),
-                average_fill_price=None,
             )
 
         else:

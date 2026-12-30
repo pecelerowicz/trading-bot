@@ -32,10 +32,10 @@ class OrderStateSnapshot:
         received_quote = Decimal("0.0")
 
         for order in self.orders:
-            if order.filled_quantity <= Decimal("0.0"):
+            if order.filled_base_quantity <= Decimal("0.0"):
                 continue
 
-            base_quantity = order.filled_quantity
+            base_quantity = order.filled_base_quantity
             quote_value = order.filled_quote_quantity
 
             if order.side == "BUY":

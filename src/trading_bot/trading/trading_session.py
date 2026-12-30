@@ -100,11 +100,16 @@ class TradingSession:
             if previous_order is None:
                 continue
 
-            if previous_order.status != order.status or previous_order.filled_quantity != order.filled_quantity:
+            if (
+                previous_order.status != order.status
+                or previous_order.filled_base_quantity != order.filled_base_quantity
+                or previous_order.filled_quote_quantity != order.filled_quote_quantity
+            ):
                 self.logger.order(
                     f"Order #{order.order_id} changed: "
                     f"status {previous_order.status} -> {order.status}, "
-                    f"filled {previous_order.filled_quantity} -> {order.filled_quantity}"
+                    f"filled_base {previous_order.filled_base_quantity} -> {order.filled_base_quantity}, "
+                    f"filled_quote {previous_order.filled_quote_quantity} -> {order.filled_quote_quantity}"
                 )
 
     def _require_recovery(self, error: Exception) -> None:

@@ -214,22 +214,28 @@ class BinanceExecutor:
         )
 
     def _map_order(self, raw_order: dict[str, Any]) -> Order:
-        filled_quantity = Decimal(raw_order.get("executedQty", "0"))
+        filled_base_quantity = Decimal(raw_order.get("executedQty", "0"))
         filled_quote_quantity = Decimal(
             raw_order.get("cummulativeQuoteQty", "0")
         )
 
-        average_fill_price = None
-        if filled_quantity > Decimal("0"):
+        if filled_base_quantity > Decimal("0"):
             if not filled_quote_quantity.is_finite() or filled_quote_quantity <= Decimal("0"):
                 raise ValueError("Missing or invalid Binance filled quote quantity")
 
-            average_fill_price = filled_quote_quantity / filled_quantity
-
+        side = raw_order["side"]
         order_type = raw_order["type"]
 
         if order_type not in {"MARKET", "LIMIT"}:
             raise ValueError(f"Unsupported Binance order type: {order_type}")
+
+        base_quantity = None
+        quote_quantity = None
+
+        if order_type == "MARKET" and side == "BUY":
+            quote_quantity = Decimal(raw_order["origQuoteOrderQty"])
+        else:
+            base_quantity = Decimal(raw_order["origQty"])
 
         price = None
         if order_type == "LIMIT":
@@ -237,23 +243,23 @@ class BinanceExecutor:
 
         return Order(
             order_id=str(raw_order["orderId"]),
-            side=raw_order["side"],
+            side=side,
             order_type=order_type,
-            quantity=Decimal(raw_order["origQty"]),
             price=price,
+            base_quantity=base_quantity,
+            quote_quantity=quote_quantity,
             status=self._map_order_status(
                 status=raw_order["status"],
-                filled_quantity=filled_quantity,
+                filled_base_quantity=filled_base_quantity,
             ),
-            filled_quantity=filled_quantity,
+            filled_base_quantity=filled_base_quantity,
             filled_quote_quantity=filled_quote_quantity,
-            average_fill_price=average_fill_price,
         )
 
     def _map_order_status(
         self,
         status: str,
-        filled_quantity: Decimal,
+        filled_base_quantity: Decimal,
     ) -> OrderStatus:
         status_mapping: dict[str, OrderStatus] = {
             "NEW": "NEW",
@@ -268,7 +274,7 @@ class BinanceExecutor:
             return status_mapping[status]
 
         if status in {"PENDING_NEW", "PENDING_CANCEL"}:
-            if filled_quantity > Decimal("0"):
+            if filled_base_quantity > Decimal("0"):
                 return "PARTIALLY_FILLED"
 
             return "NEW"

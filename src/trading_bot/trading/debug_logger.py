@@ -178,10 +178,16 @@ class TradingDebugLogger:
             )
         )
 
+        quantity = (
+            f"q_base={order.base_quantity}"
+            if order.base_quantity is not None
+            else f"q_quote={order.quote_quantity}"
+        )
+
         return (
             f"#{order.order_id} "
             f"{order.side} {order_type} "
-            f"q={order.quantity} "
+            f"{quantity} "
             f"p={price} "
             f"[{order.status}]"
         )
@@ -206,7 +212,8 @@ class TradingDebugLogger:
         self.fill(
             f"Market order filled: "
             f"#{order.order_id} | "
-            f"{order.side} {order.filled_quantity} @ {price} | "
+            f"{order.side} {order.filled_base_quantity} BASE @ {price} | "
+            f"filled_quote={order.filled_quote_quantity} | "
             f"kline={kline.open_time.strftime('%H:%M')}"
         )
 
@@ -224,7 +231,8 @@ class TradingDebugLogger:
         self.fill(
             f"Limit order filled: "
             f"#{order.order_id} | "
-            f"{order.side} {order.filled_quantity} @ {price} | "
+            f"{order.side} {order.filled_base_quantity} BASE @ {price} | "
+            f"filled_quote={order.filled_quote_quantity} | "
             f"kline={kline.open_time.strftime('%H:%M')} | "
             f"high={kline.high:.4f} | "
             f"low={kline.low:.4f}"

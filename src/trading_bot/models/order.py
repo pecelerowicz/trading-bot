@@ -109,9 +109,16 @@ class Order:
     order_id: str
     side: OrderSide
     order_type: OrderType
-    quantity: Decimal
     price: Decimal | None
+    base_quantity: Decimal | None
+    quote_quantity: Decimal | None
     status: OrderStatus
-    filled_quantity: Decimal = Decimal("0.0")
+    filled_base_quantity: Decimal = Decimal("0.0")
     filled_quote_quantity: Decimal = Decimal("0.0")
-    average_fill_price: Decimal | None = None
+
+    @property
+    def average_fill_price(self) -> Decimal | None:
+        if self.filled_base_quantity == Decimal("0"):
+            return None
+
+        return self.filled_quote_quantity / self.filled_base_quantity
