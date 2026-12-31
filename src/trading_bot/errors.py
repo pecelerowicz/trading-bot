@@ -1,3 +1,7 @@
+class InvalidOrderIntentError(ValueError):
+    pass
+
+
 class InvalidOrderRequestError(ValueError):
     pass
 

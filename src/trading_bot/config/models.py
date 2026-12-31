@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 from decimal import Decimal
 
+from trading_bot.models.execution_rules import ExecutionRules
+
 
 @dataclass(frozen=True)
 class InstrumentConfig:
@@ -35,6 +37,7 @@ class ReplaySourceConfig:
 class PaperExecutorConfig:
     initial_base_balance: Decimal
     initial_quote_balance: Decimal
+    execution_rules: ExecutionRules
 
 
 @dataclass(frozen=True)

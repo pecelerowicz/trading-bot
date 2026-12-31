@@ -127,7 +127,7 @@ class PortfolioReconciliationReporter:
         executed_orders = [
             order
             for order in orders
-            if order.filled_quantity > Decimal("0")
+            if order.filled_base_quantity > Decimal("0")
         ]
 
         if not executed_orders:
@@ -139,7 +139,8 @@ class PortfolioReconciliationReporter:
                 f"{order.side:<5}"
                 f"{order.order_type:<9}"
                 f"status={order.status:<18}"
-                f"filled={order.filled_quantity:<14}"
+                f"filled_base={order.filled_base_quantity:<14}"
+                f"filled_quote={order.filled_quote_quantity:<14}"
                 f"avg_price={order.average_fill_price}"
             )
             for order in executed_orders
@@ -149,7 +150,7 @@ class PortfolioReconciliationReporter:
         non_executed_orders = [
             order
             for order in orders
-            if order.filled_quantity == Decimal("0")
+            if order.filled_base_quantity == Decimal("0")
         ]
 
         if not non_executed_orders:

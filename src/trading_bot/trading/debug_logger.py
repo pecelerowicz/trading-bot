@@ -2,7 +2,7 @@ from decimal import Decimal
 
 from trading_bot.models.execution import Execution
 from trading_bot.models.kline_event import KlineEvent
-from trading_bot.models.order import LimitBuy, LimitSell, MarketBuy, MarketSell, Order, OrderRequest
+from trading_bot.models.order import LimitBuyIntent, LimitSellIntent, MarketBuyIntent, MarketSellIntent, Order, OrderIntent
 
 
 class TradingDebugLogger:
@@ -78,7 +78,7 @@ class TradingDebugLogger:
             if placement.status == "SUCCESS":
                 continue
 
-            label, details = self._order_request_log_parts(placement.order_request)
+            label, details = self._order_intent_log_parts(placement.order_intent)
             message = f"Place {label}: {placement.status} | {details}"
 
             if placement.order is not None:
@@ -103,9 +103,9 @@ class TradingDebugLogger:
     def place_order(
         self,
         order_id: str,
-        order_request: OrderRequest,
+        order_intent: OrderIntent,
     ) -> None:
-        label, details = self._order_request_log_parts(order_request)
+        label, details = self._order_intent_log_parts(order_intent)
 
         self.order(
             f"Placing order #{order_id}: "
@@ -140,26 +140,26 @@ class TradingDebugLogger:
             + " || ".join(compact_orders)
         )
 
-    def _order_request_log_parts(self, order_request: OrderRequest) -> tuple[str, str]:
-        if isinstance(order_request, LimitBuy):
+    def _order_intent_log_parts(self, order_intent: OrderIntent) -> tuple[str, str]:
+        if isinstance(order_intent, LimitBuyIntent):
             return (
                 "BUY LIMIT",
-                f"max_quote={order_request.max_quote} | max_price={order_request.max_price:.4f}",
+                f"max_quote_quantity={order_intent.max_quote_quantity} | max_price={order_intent.max_price:.4f}",
             )
 
-        if isinstance(order_request, LimitSell):
+        if isinstance(order_intent, LimitSellIntent):
             return (
                 "SELL LIMIT",
-                f"max_base={order_request.max_base} | min_price={order_request.min_price:.4f}",
+                f"max_base_quantity={order_intent.max_base_quantity} | min_price={order_intent.min_price:.4f}",
             )
 
-        if isinstance(order_request, MarketBuy):
-            return "BUY MARKET", f"max_quote={order_request.max_quote}"
+        if isinstance(order_intent, MarketBuyIntent):
+            return "BUY MARKET", f"max_quote_quantity={order_intent.max_quote_quantity}"
 
-        if isinstance(order_request, MarketSell):
-            return "SELL MARKET", f"max_base={order_request.max_base}"
+        if isinstance(order_intent, MarketSellIntent):
+            return "SELL MARKET", f"max_base_quantity={order_intent.max_base_quantity}"
 
-        raise TypeError(f"Unsupported order request: {type(order_request).__name__}")
+        raise TypeError(f"Unsupported order intent: {type(order_intent).__name__}")
 
     def _compact_order(self, order: Order) -> str:
         order_type = (
@@ -178,10 +178,16 @@ class TradingDebugLogger:
             )
         )
 
+        quantity = (
+            f"q_base={order.base_quantity}"
+            if order.base_quantity is not None
+            else f"q_quote={order.quote_quantity}"
+        )
+
         return (
             f"#{order.order_id} "
             f"{order.side} {order_type} "
-            f"q={order.quantity} "
+            f"{quantity} "
             f"p={price} "
             f"[{order.status}]"
         )
@@ -206,7 +212,8 @@ class TradingDebugLogger:
         self.fill(
             f"Market order filled: "
             f"#{order.order_id} | "
-            f"{order.side} {order.filled_quantity} @ {price} | "
+            f"{order.side} {order.filled_base_quantity} BASE @ {price} | "
+            f"filled_quote={order.filled_quote_quantity} | "
             f"kline={kline.open_time.strftime('%H:%M')}"
         )
 
@@ -224,7 +231,8 @@ class TradingDebugLogger:
         self.fill(
             f"Limit order filled: "
             f"#{order.order_id} | "
-            f"{order.side} {order.filled_quantity} @ {price} | "
+            f"{order.side} {order.filled_base_quantity} BASE @ {price} | "
+            f"filled_quote={order.filled_quote_quantity} | "
             f"kline={kline.open_time.strftime('%H:%M')} | "
             f"high={kline.high:.4f} | "
             f"low={kline.low:.4f}"

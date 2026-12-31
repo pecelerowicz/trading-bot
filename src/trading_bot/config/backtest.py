@@ -10,6 +10,7 @@ from trading_bot.config.models import (
     InstrumentConfig,
     PaperExecutorConfig,
 )
+from trading_bot.models.execution_rules import ExecutionRules
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -44,6 +45,12 @@ def load_backtest_config() -> BacktestConfig:
         ),
         initial_quote_balance=Decimal(
             _get_required_env_var("PAPER_INITIAL_QUOTE_BALANCE")
+        ),
+        execution_rules=ExecutionRules(
+            limit_base_step=Decimal(_get_required_env_var("PAPER_LIMIT_BASE_STEP")),
+            market_base_step=Decimal(_get_required_env_var("PAPER_MARKET_BASE_STEP")),
+            market_quote_step=Decimal(_get_required_env_var("PAPER_MARKET_QUOTE_STEP")),
+            price_tick=Decimal(_get_required_env_var("PAPER_PRICE_TICK")),
         ),
     )
 

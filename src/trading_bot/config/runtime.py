@@ -13,6 +13,7 @@ from trading_bot.config.models import (
     ReplaySourceConfig,
     RuntimeConfig,
 )
+from trading_bot.models.execution_rules import ExecutionRules
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -109,6 +110,12 @@ def _load_paper_executor_config() -> PaperExecutorConfig:
         ),
         initial_quote_balance=_get_decimal_env_var(
             "PAPER_INITIAL_QUOTE_BALANCE"
+        ),
+        execution_rules=ExecutionRules(
+            limit_base_step=Decimal(_get_required_env_var("PAPER_LIMIT_BASE_STEP")),
+            market_base_step=Decimal(_get_required_env_var("PAPER_MARKET_BASE_STEP")),
+            market_quote_step=Decimal(_get_required_env_var("PAPER_MARKET_QUOTE_STEP")),
+            price_tick=Decimal(_get_required_env_var("PAPER_PRICE_TICK")),
         ),
     )
 
