@@ -91,6 +91,12 @@ class TradingExecutionService:
         if order.status != "CANCELED":
             return Cancellation(order_id=order_id, status="UNEXPECTED_RESULT", order=order)
 
+        if (
+            order.filled_base_quantity != expected_order.filled_base_quantity
+            or order.filled_quote_quantity != expected_order.filled_quote_quantity
+        ):
+            return Cancellation(order_id=order_id, status="STATE_CHANGED", order=order)
+
         return Cancellation(order_id=order_id, status="SUCCESS", order=order)
 
     async def _execute_placement(self, order_intent: OrderIntent) -> Placement:
