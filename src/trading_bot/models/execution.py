@@ -49,3 +49,10 @@ class Placement(Operation):
 class Execution:
     cancellations: tuple[Cancellation, ...] = ()
     placements: tuple[Placement, ...] = ()
+
+    @property
+    def is_successful(self) -> bool:
+        return (
+            all(cancellation.status == "SUCCESS" for cancellation in self.cancellations)
+            and all(placement.status == "SUCCESS" for placement in self.placements)
+        )
