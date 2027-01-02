@@ -15,8 +15,8 @@ from trading_bot.models.order import Order, OrderIntent, OrderRequest
 # UNEXPECTED_RESULT:
 #     The operation completed, but returned a valid order in an unexpected state.
 # STATE_CHANGED:
-#     The requested operation could not be performed because the order state changed,
-#     but the current order state is known.
+#     The operation completed, but the order's filled quantities differ from
+#     those in the expected order state.
 OperationStatus = Literal[
     "SUCCESS",
     "FAILURE",
@@ -49,3 +49,10 @@ class Placement(Operation):
 class Execution:
     cancellations: tuple[Cancellation, ...] = ()
     placements: tuple[Placement, ...] = ()
+
+    @property
+    def is_successful(self) -> bool:
+        return (
+            all(cancellation.status == "SUCCESS" for cancellation in self.cancellations)
+            and all(placement.status == "SUCCESS" for placement in self.placements)
+        )

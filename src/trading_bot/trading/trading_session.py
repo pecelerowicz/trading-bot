@@ -1,4 +1,5 @@
 from trading_bot.models.account import AccountSnapshot
+from trading_bot.models.execution import Execution
 from trading_bot.models.order_state import OrderStateSnapshot
 from trading_bot.models.kline_event import KlineEvent
 from trading_bot.models.step_record import KlineRecord
@@ -59,6 +60,13 @@ class TradingSession:
         self.logger.execution(execution, self.current_kline)
 
         self.kline_records.append(KlineRecord(self.current_kline, self.order_state_snapshot, signal, execution))
+        self._handle_execution_result(execution)
+
+    def _handle_execution_result(self, execution: Execution) -> None:
+        if execution.is_successful:
+            return
+
+        raise RuntimeError("Signal execution requires recovery")
 
     async def _get_order_state_snapshot(self) -> OrderStateSnapshot:
         if not self.kline_records:

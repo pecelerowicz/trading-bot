@@ -117,13 +117,13 @@ class ThreeGreenPyramidSellStrategy:
                 )
             )
 
-        cancel_order_ids = [
-            order.order_id
+        orders_to_cancel = [
+            order
             for order in order_state_snapshot.orders
             if order.status in {"NEW", "PARTIALLY_FILLED"}
         ]
 
         return StrategySignal.close_campaign(
-            cancel_order_ids=cancel_order_ids,
+            orders_to_cancel=orders_to_cancel,
             order_intents=order_intents,
         )
