@@ -47,15 +47,15 @@ class TradingExecutionService:
         cancellations: list[Cancellation] = []
         placements: list[Placement] = []
 
-        for index, order_id in enumerate(signal.cancel_order_ids):
-            cancellation = await self._execute_cancellation(order_id)
+        for index, expected_order in enumerate(signal.orders_to_cancel):
+            cancellation = await self._execute_cancellation(expected_order)
             cancellations.append(cancellation)
 
             if cancellation.status != "SUCCESS":
-                remaining_order_ids = signal.cancel_order_ids[index + 1:]
+                remaining_orders = signal.orders_to_cancel[index + 1:]
 
-                for remaining_order_id in remaining_order_ids:
-                    cancellations.append(Cancellation(order_id=remaining_order_id, status="NOT_EXECUTED"))
+                for remaining_order in remaining_orders:
+                    cancellations.append(Cancellation(order_id=remaining_order.order_id, status="NOT_EXECUTED"))
 
                 for order_intent in signal.order_intents:
                     placements.append(Placement(order_intent=order_intent, status="NOT_EXECUTED"))
@@ -76,7 +76,9 @@ class TradingExecutionService:
 
         return Execution(cancellations=tuple(cancellations), placements=tuple(placements))
 
-    async def _execute_cancellation(self, order_id: str) -> Cancellation:
+    async def _execute_cancellation(self, expected_order: Order) -> Cancellation:
+        order_id = expected_order.order_id
+
         try:
             order = await self.executor.cancel_order(order_id)
 
